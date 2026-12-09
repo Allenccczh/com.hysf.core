@@ -1,0 +1,24 @@
+{
+    "name": "Core.Platform.Douyin",
+    "rootNamespace": "Core.Platform",
+    "references": [
+        "Core.Runtime"
+    ],
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "ttsdk.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "!UNITY_EDITOR",
+        "MINIGAME_SUBPLATFORM_DOUYIN",
+        "HYSF_HAS_TTSDK"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.bytedance.starksdk",
+            "expression": "6.2.1",
+            "define": "HYSF_HAS_TTSDK"
+        }
+    ]
+}

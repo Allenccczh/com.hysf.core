@@ -12,10 +12,6 @@ namespace Core.Logging
         [Tooltip("是否允许 Stage 功能输出 Log、Warning、Error 和异常日志。")]
         [SerializeField] private bool stageEnabled = true;
 
-        /// <summary>控制破坏、爆破和结构模拟相关日志是否允许输出。</summary>
-        [Tooltip("是否允许 Destruction 功能输出 Log、Warning、Error 和异常日志。")]
-        [SerializeField] private bool destructionEnabled = true;
-
         /// <summary>控制登录和账号流程相关日志是否允许输出。</summary>
         [Tooltip("是否允许 Login 功能输出 Log、Warning、Error 和异常日志。")]
         [SerializeField] private bool loginEnabled = true;
@@ -44,6 +40,10 @@ namespace Core.Logging
         [Tooltip("是否允许 Core UI 打开、关闭、缓存、栈和生命周期输出日志。")]
         [SerializeField] private bool uiEnabled = true;
 
+        /// <summary>控制 Core 平台初始化、登录和广告日志是否允许输出。</summary>
+        [Tooltip("是否允许 Core 的平台初始化、登录和广告输出日志。")]
+        [SerializeField] private bool platformEnabled = true;
+
         /// <summary>判断指定功能分类当前是否允许输出日志。</summary>
         /// <param name="category">要查询的功能日志分类；未定义的枚举值视为关闭。</param>
         /// <returns>指定分类已开启时为 true；否则为 false。</returns>
@@ -53,8 +53,6 @@ namespace Core.Logging
             {
                 case LogCategory.Stage:
                     return stageEnabled;
-                case LogCategory.Destruction:
-                    return destructionEnabled;
                 case LogCategory.Login:
                     return loginEnabled;
                 case LogCategory.Sdk:
@@ -69,6 +67,8 @@ namespace Core.Logging
                     return commandEnabled;
                 case LogCategory.UI:
                     return uiEnabled;
+                case LogCategory.Platform:
+                    return platformEnabled;
                 default:
                     return false;
             }

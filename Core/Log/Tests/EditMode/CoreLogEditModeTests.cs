@@ -18,14 +18,14 @@ namespace Core.Logging.Tests.EditMode
         private static readonly LogCategory[] AllCategories =
         {
             LogCategory.Stage,
-            LogCategory.Destruction,
             LogCategory.Login,
             LogCategory.Sdk,
             LogCategory.Resource,
             LogCategory.Pool,
             LogCategory.Load,
             LogCategory.Command,
-            LogCategory.UI
+            LogCategory.UI,
+            LogCategory.Platform
         };
 
         /// <summary>保存当前测试创建并注入统一日志入口的临时配置。</summary>
@@ -58,7 +58,6 @@ namespace Core.Logging.Tests.EditMode
             Assert.That(menu.menuName, Is.EqualTo("Core/Logging/Log Config"));
 
             AssertSerializedToggle("stageEnabled");
-            AssertSerializedToggle("destructionEnabled");
             AssertSerializedToggle("loginEnabled");
             AssertSerializedToggle("sdkEnabled");
             AssertSerializedToggle("resourceEnabled");
@@ -66,15 +65,16 @@ namespace Core.Logging.Tests.EditMode
             AssertSerializedToggle("loadEnabled");
             AssertSerializedToggle("commandEnabled");
             AssertSerializedToggle("uiEnabled");
+            AssertSerializedToggle("platformEnabled");
         }
 
         /// <summary>验证新建配置默认开启低频功能分类，包括通用 Core UI 日志。</summary>
         /// <param name="category">本次验证的功能日志分类。</param>
         [TestCase(LogCategory.Stage)]
-        [TestCase(LogCategory.Destruction)]
         [TestCase(LogCategory.Login)]
         [TestCase(LogCategory.Sdk)]
         [TestCase(LogCategory.UI)]
+        [TestCase(LogCategory.Platform)]
         public void ConfigDefaults_EnableLowFrequencyCategories(LogCategory category)
         {
             Assert.That(config.IsEnabled(category), Is.True);
@@ -93,14 +93,14 @@ namespace Core.Logging.Tests.EditMode
             Assert.That(CoreLog.IsEnabled(category), Is.False);
         }
 
-        /// <summary>验证九个分类的顺序，以及追加 UI 分类没有改变任何既有分类的序列化整数值。</summary>
+        /// <summary>验证追加 Platform 分类并保留其他分类的序列化整数值。</summary>
         [Test]
-        public void CategoryValues_AppendUIWithoutRenumberingExistingCategories()
+        public void CategoryValues_AppendPlatformWithoutRenumberingExistingCategories()
         {
             Assert.That(AllCategories, Has.Length.EqualTo(9));
             Assert.That(Enum.GetValues(typeof(LogCategory)), Has.Length.EqualTo(9));
             Assert.That((int)LogCategory.Stage, Is.EqualTo(0));
-            Assert.That((int)LogCategory.Destruction, Is.EqualTo(1));
+            Assert.That(Enum.IsDefined(typeof(LogCategory), 1), Is.False);
             Assert.That((int)LogCategory.Login, Is.EqualTo(2));
             Assert.That((int)LogCategory.Sdk, Is.EqualTo(3));
             Assert.That((int)LogCategory.Resource, Is.EqualTo(4));
@@ -108,13 +108,13 @@ namespace Core.Logging.Tests.EditMode
             Assert.That((int)LogCategory.Load, Is.EqualTo(6));
             Assert.That((int)LogCategory.Command, Is.EqualTo(7));
             Assert.That((int)LogCategory.UI, Is.EqualTo(8));
+            Assert.That((int)LogCategory.Platform, Is.EqualTo(9));
         }
 
         /// <summary>验证每个序列化开关只控制与其对应的功能分类。</summary>
         /// <param name="category">要关闭的功能日志分类。</param>
         /// <param name="fieldName">与分类对应的私有序列化字段名。</param>
         [TestCase(LogCategory.Stage, "stageEnabled")]
-        [TestCase(LogCategory.Destruction, "destructionEnabled")]
         [TestCase(LogCategory.Login, "loginEnabled")]
         [TestCase(LogCategory.Sdk, "sdkEnabled")]
         [TestCase(LogCategory.Resource, "resourceEnabled")]
@@ -122,6 +122,7 @@ namespace Core.Logging.Tests.EditMode
         [TestCase(LogCategory.Load, "loadEnabled")]
         [TestCase(LogCategory.Command, "commandEnabled")]
         [TestCase(LogCategory.UI, "uiEnabled")]
+        [TestCase(LogCategory.Platform, "platformEnabled")]
         public void ConfigToggle_DisablesOnlyMappedCategory(
             LogCategory category,
             string fieldName)
@@ -192,7 +193,7 @@ namespace Core.Logging.Tests.EditMode
             LogAssert.Expect(LogType.Warning, "second-without-config");
             CoreLog.Warning(LogCategory.Sdk, "second-without-config");
 
-            Assert.That(CoreLog.IsEnabled(LogCategory.Destruction), Is.True);
+            Assert.That(CoreLog.IsEnabled(LogCategory.Platform), Is.True);
             Assert.That(CoreLog.IsEnabled(LogCategory.Resource), Is.True);
             Assert.That(CoreLog.IsEnabled(LogCategory.Pool), Is.True);
             Assert.That(CoreLog.IsEnabled(LogCategory.Load), Is.True);
@@ -228,7 +229,6 @@ namespace Core.Logging.Tests.EditMode
         private void EnableEveryCategory()
         {
             SetToggle("stageEnabled", true);
-            SetToggle("destructionEnabled", true);
             SetToggle("loginEnabled", true);
             SetToggle("sdkEnabled", true);
             SetToggle("resourceEnabled", true);
@@ -236,6 +236,7 @@ namespace Core.Logging.Tests.EditMode
             SetToggle("loadEnabled", true);
             SetToggle("commandEnabled", true);
             SetToggle("uiEnabled", true);
+            SetToggle("platformEnabled", true);
         }
 
         /// <summary>验证指定字段是带非空中文 Tooltip 的私有序列化布尔开关。</summary>

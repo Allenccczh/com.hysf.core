@@ -4,30 +4,30 @@ namespace Core.Logging
     public enum LogCategory
     {
         /// <summary>关卡编排、输入和界面相关日志。</summary>
-        Stage,
-
-        /// <summary>破坏、爆破和结构模拟相关日志。</summary>
-        Destruction,
+        Stage = 0,
 
         /// <summary>登录和账号流程相关日志。</summary>
-        Login,
+        Login = 2,
 
         /// <summary>外部 SDK 接入和回调相关日志。</summary>
-        Sdk,
+        Sdk = 3,
 
         /// <summary>资源加载、释放和引用计数相关日志。</summary>
-        Resource,
+        Resource = 4,
 
         /// <summary>GameObject 对象池获取、归还和异常相关日志。</summary>
-        Pool,
+        Pool = 5,
 
         /// <summary>加载批次、成功完成权重和界面进度相关日志。</summary>
-        Load,
+        Load = 6,
 
         /// <summary>命令开始、成功、失败和取消生命周期相关日志。</summary>
-        Command,
+        Command = 7,
 
         /// <summary>通用 UI 打开、关闭、缓存、栈和生命周期相关日志。</summary>
-        UI
+        UI = 8,
+
+        /// <summary>Core 平台初始化、登录和广告相关日志。</summary>
+        Platform = 9
     }
 }
