@@ -7,21 +7,65 @@ namespace Core.Platform
 {
     /// <summary>由游戏提供的一份马甲配置。</summary>
     [Serializable]
-    public sealed class AppConfigItem
+    public sealed class AppConfigItem : ISerializationCallbackReceiver
     {
+        /// <summary>读取旧版场景和预制体中的嵌套广告位。</summary>
+        [Serializable]
+        private sealed class LegacyAdUnitIds
+        {
+            public string wechatRewardedAdUnitId = null;
+            public string wechatInterstitialAdUnitId = null;
+            public string douyinRewardedAdUnitId = null;
+            public string douyinInterstitialAdUnitId = null;
+        }
+
         [SerializeField] private int m_gameID;
         [SerializeField] private string m_name;
-        [SerializeField] private PlatformSettings m_platformSettings = new PlatformSettings();
+        [SerializeField] private string m_wechatRewardedAdUnitId;
+        [SerializeField] private string m_wechatInterstitialAdUnitId;
+        [SerializeField] private string m_douyinRewardedAdUnitId;
+        [SerializeField] private string m_douyinInterstitialAdUnitId;
+        // 保留旧字段名供 Unity 读取已保存的配置。
+        [SerializeField, HideInInspector] private LegacyAdUnitIds m_platformSettings;
 
         public int gameID => m_gameID;
         public string name => m_name;
-        public PlatformSettings platformSettings => m_platformSettings;
+        public string wechatRewardedAdUnitId => m_wechatRewardedAdUnitId;
+        public string wechatInterstitialAdUnitId => m_wechatInterstitialAdUnitId;
+        public string douyinRewardedAdUnitId => m_douyinRewardedAdUnitId;
+        public string douyinInterstitialAdUnitId => m_douyinInterstitialAdUnitId;
 
-        public AppConfigItem(int gameID, string name, PlatformSettings platformSettings = null)
+        /// <summary>创建指定马甲并为它设置两个渠道的广告位。</summary>
+        public AppConfigItem(int gameID, string name, string wechatRewardedAdUnitId = null,
+            string wechatInterstitialAdUnitId = null, string douyinRewardedAdUnitId = null,
+            string douyinInterstitialAdUnitId = null)
         {
             m_gameID = gameID;
             m_name = name;
-            m_platformSettings = platformSettings ?? new PlatformSettings();
+            m_wechatRewardedAdUnitId = wechatRewardedAdUnitId;
+            m_wechatInterstitialAdUnitId = wechatInterstitialAdUnitId;
+            m_douyinRewardedAdUnitId = douyinRewardedAdUnitId;
+            m_douyinInterstitialAdUnitId = douyinInterstitialAdUnitId;
+        }
+
+        /// <summary>序列化时直接保存已迁移的广告位字段。</summary>
+        void ISerializationCallbackReceiver.OnBeforeSerialize() { }
+
+        /// <summary>将旧结构中的广告位迁移到当前配置，优先保留已填写的新字段。</summary>
+        void ISerializationCallbackReceiver.OnAfterDeserialize()
+        {
+            if (m_platformSettings == null) return;
+
+            if (string.IsNullOrEmpty(m_wechatRewardedAdUnitId))
+                m_wechatRewardedAdUnitId = m_platformSettings.wechatRewardedAdUnitId;
+            if (string.IsNullOrEmpty(m_wechatInterstitialAdUnitId))
+                m_wechatInterstitialAdUnitId = m_platformSettings.wechatInterstitialAdUnitId;
+            if (string.IsNullOrEmpty(m_douyinRewardedAdUnitId))
+                m_douyinRewardedAdUnitId = m_platformSettings.douyinRewardedAdUnitId;
+            if (string.IsNullOrEmpty(m_douyinInterstitialAdUnitId))
+                m_douyinInterstitialAdUnitId = m_platformSettings.douyinInterstitialAdUnitId;
+
+            m_platformSettings = null;
         }
     }
 
@@ -30,27 +74,29 @@ namespace Core.Platform
     {
         internal const string BUILD_GAME_ID_RESOURCE = "HysfCore/BuildGameID";
 
-        private static readonly Dictionary<int, AppConfigItem> m_items = new Dictionary<int, AppConfigItem>();
+        private static Dictionary<int, AppConfigItem> m_items;
         private static AppConfigItem m_current;
-        internal static bool isLocked { get; private set; }
+        private static bool m_isLocked;
 
         /// <summary>注册一份具有唯一正整数 ID 的游戏配置。</summary>
         public static void register(AppConfigItem item)
         {
             if (item == null) throw new ArgumentNullException(nameof(item));
             if (item.gameID <= 0) throw new ArgumentOutOfRangeException(nameof(item), "gameID 必须是正整数。");
+            if (m_items == null) m_items = new Dictionary<int, AppConfigItem>();
             if (m_items.ContainsKey(item.gameID))
                 throw new InvalidOperationException($"已注册 gameID {item.gameID} 的配置。");
 
             m_items.Add(item.gameID, item);
         }
 
-        /// <summary>在启动平台前选择已注册的游戏配置。</summary>
+        /// <summary>选择已注册的游戏配置，重复选择当前 ID 时复用当前配置。</summary>
         public static void setCurrentGameID(int gameID)
         {
-            if (!m_items.TryGetValue(gameID, out AppConfigItem item))
+            if (m_current?.gameID == gameID) return;
+            if (m_items == null || !m_items.TryGetValue(gameID, out AppConfigItem item))
                 throw new InvalidOperationException($"未注册 gameID {gameID} 的配置。");
-            if (isLocked && m_current != item)
+            if (m_isLocked)
                 throw new InvalidOperationException($"平台已绑定 gameID {m_current.gameID}，本次运行无法切换到 {gameID}。");
 
             m_current = item;
@@ -63,17 +109,34 @@ namespace Core.Platform
         public static AppConfigItem getAppConfig() => m_current ??
             throw new InvalidOperationException("尚未选择 gameID。请配置 Build Profile，或在启动时调用 AppConfig.setCurrentGameID()。");
 
-        internal static AppConfigItem selectForStartup(int? buildGameID)
+        /// <summary>使用构建 ID 或预选配置，只解析本次启动所需的马甲。</summary>
+        internal static AppConfigItem selectForStartup(int? buildGameID,
+            Func<int, AppConfigItem> resolveConfig = null, int? fallbackGameID = null)
         {
-            if (buildGameID.HasValue)
+            if (m_current != null)
             {
-                if (m_current != null && m_current.gameID != buildGameID.Value)
+                if (buildGameID.HasValue && m_current.gameID != buildGameID.Value)
                     throw new InvalidOperationException($"已选择的 gameID {m_current.gameID} 与 Build Profile 的 gameID {buildGameID.Value} 不一致。");
-
-                setCurrentGameID(buildGameID.Value);
+                return m_current;
             }
 
-            return getAppConfig();
+            if (resolveConfig == null)
+            {
+                if (buildGameID.HasValue) setCurrentGameID(buildGameID.Value);
+                return getAppConfig();
+            }
+
+            int gameID = buildGameID ?? fallbackGameID ??
+                throw new InvalidOperationException("缺少 gameID。请配置 Build Profile，或传入 fallbackGameID。");
+            if (gameID <= 0) throw new ArgumentOutOfRangeException(nameof(fallbackGameID), "gameID 必须是正整数。");
+
+            AppConfigItem item = resolveConfig(gameID) ??
+                throw new InvalidOperationException($"未找到 gameID {gameID} 的配置。");
+            if (item.gameID != gameID)
+                throw new InvalidOperationException($"gameID {gameID} 的配置解析返回了不匹配的 gameID {item.gameID}。");
+
+            m_current = item;
+            return item;
         }
 
         internal static int? loadBuildGameID()
@@ -90,13 +153,13 @@ namespace Core.Platform
             throw new InvalidOperationException("构建包内的 gameID 无效。请检查 Build Profile 的 Game ID 后重新构建。");
         }
 
-        internal static void lockSelection() => isLocked = true;
+        internal static void lockSelection() => m_isLocked = true;
 
         internal static void reset()
         {
-            m_items.Clear();
+            m_items?.Clear();
             m_current = null;
-            isLocked = false;
+            m_isLocked = false;
         }
     }
 }

@@ -21,15 +21,15 @@ namespace Core.Platform
         private AdPlayback m_preparedInterstitial;
 
         /// <summary>从游戏配置取得抖音的广告位。</summary>
-        private PlatformDouyin(PlatformSettings settings) : base(PlatformType.Douyin)
+        private PlatformDouyin(AppConfigItem config) : base(PlatformType.Douyin)
         {
-            m_rewardId = settings.douyinRewardedAdUnitId;
-            m_interstitialId = settings.douyinInterstitialAdUnitId;
+            m_rewardId = config.douyinRewardedAdUnitId;
+            m_interstitialId = config.douyinInterstitialAdUnitId;
         }
 
         /// <summary>在场景启动前注册抖音平台工厂。</summary>
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterAssembliesLoaded)]
-        private static void register() => PlatformManager.register(PlatformType.Douyin, settings => new PlatformDouyin(settings));
+        private static void register() => PlatformManager.register(PlatformType.Douyin, config => new PlatformDouyin(config));
 
         /// <summary>等待抖音 SDK 初始化后准备激励和插屏广告。</summary>
         protected override async Task initializeSdkAsync()

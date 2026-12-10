@@ -22,15 +22,15 @@ namespace Core.Platform
         private AdPlayback m_preparedInterstitial;
 
         /// <summary>从游戏配置取得微信的广告位。</summary>
-        private PlatformWechat(PlatformSettings settings) : base(PlatformType.Wechat)
+        private PlatformWechat(AppConfigItem config) : base(PlatformType.Wechat)
         {
-            m_rewardId = settings.wechatRewardedAdUnitId;
-            m_interstitialId = settings.wechatInterstitialAdUnitId;
+            m_rewardId = config.wechatRewardedAdUnitId;
+            m_interstitialId = config.wechatInterstitialAdUnitId;
         }
 
         /// <summary>在场景启动前注册微信平台工厂。</summary>
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterAssembliesLoaded)]
-        private static void register() => PlatformManager.register(PlatformType.Wechat, settings => new PlatformWechat(settings));
+        private static void register() => PlatformManager.register(PlatformType.Wechat, config => new PlatformWechat(config));
 
         /// <summary>等待微信 SDK 初始化后准备激励和插屏广告。</summary>
         protected override async Task initializeSdkAsync()
