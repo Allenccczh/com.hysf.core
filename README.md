@@ -6,7 +6,7 @@ Hysf Core 是面向 Unity／团结引擎小游戏的基础运行库，以 Unity 
 
 ## 版本与安装
 
-- 当前包版本：**0.2.0**，版本及依赖以 [package.json](<package.json>) 为准。
+- 当前包版本：**0.2.1**，版本及依赖以 [package.json](<package.json>) 为准。本次补丁补齐模块文档，不改变运行时 API 或依赖。
 - 包清单声明的最低 Unity 版本：**2022.3**。
 - 开发验证工程使用**团结引擎 1.10.1**（`2022.3.62t13`）。历史记录中 `v0.1.0` 已完成该编辑器下的编译和测试，此记录不代表后续版本或所有渠道均已全面验证。
 - 查阅文档时切换到项目锁定的版本标签或提交；升级时查阅目标版本，不将默认分支说明直接套用到旧版本。
@@ -14,7 +14,7 @@ Hysf Core 是面向 Unity／团结引擎小游戏的基础运行库，以 Unity 
 在编辑器中打开 **Window → Package Manager → + → Add package from git URL...**，输入固定版本地址：
 
 ```text
-https://github.com/Allenccczh/com.hysf.core.git#v0.2.0
+https://github.com/Allenccczh/com.hysf.core.git#v0.2.1
 ```
 
 安装后在 **In Project** 列表中找到 **Hysf Core**。将使用方项目的 UPM 依赖声明和锁定文件一并纳入版本控制，不直接跟随开发分支。
