@@ -12,14 +12,14 @@ Hysf Core 是面向 Unity 小游戏的基础运行库，以 Unity Package Manage
 在 Unity 编辑器中打开 **Window → Package Manager**，点击 **+ → Add package from git URL...**，输入带版本标签的地址。安装完成后，可以在 **In Project** 列表中找到 **Hysf Core**。
 
 ```text
-https://github.com/Allenccczh/com.hysf.core.git#v0.1.1
+https://github.com/Allenccczh/com.hysf.core.git#v0.1.2
 ```
 
 ## 开发与发布
 
 `main` 保留开发源码和测试。开发时可以把包放入 Unity 项目的 `Packages` 目录，或选择 **Add package from disk...** 并打开包根目录的 `package.json`。
 
-发布时，在 `main` 更新 `package.json` 的版本和上面的安装地址，再从该提交生成 `git archive` 快照。`.gitattributes` 会排除各模块的 `Tests` 目录及其 `Tests.meta`。用快照替换 `upm` 分支的包文件并提交，核对提交的文件树后，为该发布提交打与 `package.json` 一致的版本标签并推送。使用方通过标签安装该快照。
+发布时，在 `main` 更新 `package.json` 的版本和上面的安装地址，再从该提交生成 `git archive` 快照。`.gitattributes` 会排除各模块的 `Tests` 目录及其 `Tests.meta`。用快照替换 `upm` 分支的包文件并提交，核对提交的文件树，并在空白 Unity 项目中从该发布提交安装、编译。通过后，为该发布提交打与 `package.json` 一致的版本标签并推送。
 
 ## 在业务脚本中使用
 
