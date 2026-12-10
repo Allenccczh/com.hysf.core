@@ -26,16 +26,20 @@ namespace Core.Platform
         public async Task<string> loginAsync()
         {
             CoreLog.Log(LogCategory.Platform, $"{logPrefix} 登录开始。");
+            Task initialization = initializeAsync();
             try
             {
-                await initializeAsync();
+                await initialization;
                 string code = await loginCoreAsync();
                 CoreLog.Log(LogCategory.Platform, $"{logPrefix} 登录成功。");
                 return code;
             }
             catch (Exception error)
             {
-                CoreLog.Warning(LogCategory.Platform, $"{logPrefix} 登录失败。{error.Message}");
+                string detail = initialization.Status == TaskStatus.RanToCompletion && !(error is NotSupportedException)
+                    ? error.ToString()
+                    : error.Message;
+                CoreLog.Warning(LogCategory.Platform, $"{logPrefix} 登录失败。{detail}");
                 throw;
             }
         }
@@ -73,7 +77,7 @@ namespace Core.Platform
             }
             catch (Exception error)
             {
-                CoreLog.Warning(LogCategory.Platform, $"{logPrefix} SDK 初始化失败。{error.Message}");
+                CoreLog.Warning(LogCategory.Platform, $"{logPrefix} SDK 初始化失败。{error}");
                 throw;
             }
         }
@@ -89,14 +93,16 @@ namespace Core.Platform
             }
             m_adInProgress = true;
 
+            Task initialization = initializeAsync();
             try
             {
-                await initializeAsync();
+                await initialization;
                 return await play();
             }
             catch (Exception error)
             {
-                CoreLog.Warning(LogCategory.Platform, $"{logPrefix} {adName}请求失败。{error.Message}");
+                string detail = initialization.Status == TaskStatus.RanToCompletion ? error.ToString() : error.Message;
+                CoreLog.Warning(LogCategory.Platform, $"{logPrefix} {adName}请求失败。{detail}");
                 return false;
             }
             finally

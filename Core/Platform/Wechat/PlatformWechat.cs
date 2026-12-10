@@ -13,12 +13,13 @@ namespace Core.Platform
     {
         // 微信 WXSDK 的 Inited 回调使用 200 表示初始化成功。
         private const int SDK_INIT_SUCCESS = 200;
-        private const double REWARD_LOAD_TIMEOUT_SECONDS = 12;
-        private const double REWARD_CLOSE_TIMEOUT_SECONDS = 90;
 
+        private static readonly bool m_interstitialAdEnabled = false;
         private readonly string m_rewardId;
         private readonly string m_interstitialId;
         private WXRewardedVideoAd m_rewardAd;
+        private AdPlayback m_preparedReward;
+        private AdPlayback m_preparedInterstitial;
 
         /// <summary>从游戏配置取得微信的广告位。</summary>
         private PlatformWechat(PlatformSettings settings) : base(PlatformType.Wechat)
@@ -31,8 +32,8 @@ namespace Core.Platform
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterAssembliesLoaded)]
         private static void register() => PlatformManager.register(PlatformType.Wechat, settings => new PlatformWechat(settings));
 
-        /// <summary>等待官方微信 SDK 返回初始化结果。</summary>
-        protected override Task initializeSdkAsync()
+        /// <summary>等待微信 SDK 初始化后准备激励和插屏广告。</summary>
+        protected override async Task initializeSdkAsync()
         {
             var result = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             WX.InitSDK(code =>
@@ -40,7 +41,9 @@ namespace Core.Platform
                 if (code == SDK_INIT_SUCCESS) result.TrySetResult(true);
                 else result.TrySetException(new InvalidOperationException($"微信 SDK 初始化失败。错误码 {code}。"));
             });
-            return result.Task;
+            await result.Task;
+            m_preparedReward = new AdPlayback(Type, REWARD_AD).prepare(prepareRewardAd);
+            m_preparedInterstitial = new AdPlayback(Type, INTERSTITIAL_AD).prepare(prepareInterstitialAd);
         }
 
         /// <summary>请求微信小游戏临时登录凭证。</summary>
@@ -62,28 +65,19 @@ namespace Core.Platform
         }
 
         /// <summary>通过微信关闭回调判断是否完整观看，失败后的实例可重新创建。</summary>
-        protected override Task<bool> showRewardAdCoreAsync() => new AdPlayback(Type, REWARD_AD).play(request =>
+        protected override Task<bool> showRewardAdCoreAsync() =>
+            AdPlayback.playPrepared(ref m_preparedReward, Type, REWARD_AD, prepareRewardAd);
+
+        /// <summary>创建或复用激励广告实例，并在加载前绑定本次广告回调。</summary>
+        private Action prepareRewardAd(AdPlayback request)
         {
-            bool reused = m_rewardAd != null;
             // 微信默认单例在销毁后可能无法重建，使用可销毁的实例支持失败重试。
             var ad = m_rewardAd ?? (m_rewardAd = request.initialize(m_rewardId,
                 () => WX.CreateRewardedVideoAd(new WXCreateRewardedVideoAdParam { adUnitId = m_rewardId, multiton = true })));
-            if (ad == null) return;
+            if (ad == null) return null;
 
             bool closedBySdk = false;
-            bool waitingForClose = false;
-            void waitForClose()
-            {
-                if (waitingForClose || request.IsCompleted) return;
-                waitingForClose = true;
-                request.waitForCallback(REWARD_CLOSE_TIMEOUT_SECONDS, "等待 SDK 展示结果或关闭回调超时。");
-            }
-
-            Action<WXADLoadResponse> loaded = _ =>
-            {
-                request.loaded();
-                waitForClose();
-            };
+            Action<WXADLoadResponse> loaded = _ => request.loaded();
             Action<WXRewardedVideoAdOnCloseResponse> closed = result =>
             {
                 closedBySdk = true;
@@ -104,41 +98,58 @@ namespace Core.Platform
                     if (!closedBySdk) ad.Destroy();
                 }
             });
-            if (reused) waitForClose();
-            else request.waitForCallback(REWARD_LOAD_TIMEOUT_SECONDS, "等待 SDK 加载或展示回调超时。");
             ad.OnLoad(loaded);
             ad.OnClose(closed);
             ad.OnError(failed);
-            request.beginShow();
-            ad.Show(_ =>
+
+            return () =>
             {
-                request.shown();
-                waitForClose();
-            }, error => request.fail($"展示失败。错误码 {error?.errCode}。{error?.errMsg}"));
-        });
+                request.beginShow();
+                ad.Show(_ => request.shown(), error => request.fail($"展示失败。错误码 {error?.errCode}。{error?.errMsg}"));
+            };
+        }
 
         /// <summary>展示一次微信插屏广告并在关闭或失败后释放实例。</summary>
-        protected override Task<bool> showInterstitialAdCoreAsync() => new AdPlayback(Type, INTERSTITIAL_AD).play(request =>
+        protected override Task<bool> showInterstitialAdCoreAsync()
+        {
+            if (!m_interstitialAdEnabled)
+                return new AdPlayback(Type, INTERSTITIAL_AD).play(request => request.fail("已禁用。"));
+
+            return AdPlayback.playPrepared(ref m_preparedInterstitial, Type, INTERSTITIAL_AD, prepareInterstitialAd);
+        }
+
+        /// <summary>创建一次性插屏广告实例并绑定加载、关闭和失败回调。</summary>
+        private Action prepareInterstitialAd(AdPlayback request)
         {
             var ad = request.initialize(m_interstitialId,
                 () => WX.CreateInterstitialAd(new WXCreateInterstitialAdParam { adUnitId = m_interstitialId }));
-            if (ad == null) return;
+            if (ad == null) return null;
 
             Action<WXADLoadResponse> loaded = _ => request.loaded();
             Action closed = request.closeInterstitial;
             Action<WXADErrorResponse> failed = error => request.fail($"SDK 回调失败。错误码 {error?.errCode}。{error?.errMsg}");
             request.onComplete(() =>
             {
-                ad.OffLoad(loaded);
-                ad.OffClose(closed);
-                ad.OffError(failed);
-                ad.Destroy();
+                try
+                {
+                    ad.OffLoad(loaded);
+                    ad.OffClose(closed);
+                    ad.OffError(failed);
+                }
+                finally
+                {
+                    ad.Destroy();
+                }
             });
             ad.OnLoad(loaded);
             ad.OnClose(closed);
             ad.OnError(failed);
-            request.beginShow();
-            ad.Show(_ => request.shown(), error => request.fail($"展示失败。错误码 {error?.errCode}。{error?.errMsg}"));
-        });
+
+            return () =>
+            {
+                request.beginShow();
+                ad.Show(_ => request.shown(), error => request.fail($"展示失败。错误码 {error?.errCode}。{error?.errMsg}"));
+            };
+        }
     }
 }

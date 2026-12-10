@@ -15,6 +15,24 @@ namespace Core.Platform
         public static PlatformBase instance => m_instance ??
             throw new InvalidOperationException("Call PlatformManager.initializeAsync() at startup.");
 
+        /// <summary>使用当前马甲配置创建并初始化实际平台。</summary>
+        public static Task initializeAsync()
+        {
+            try
+            {
+                PlatformType type = getBuildPlatformType();
+                int? buildGameID = type == PlatformType.Wechat || type == PlatformType.Douyin
+                    ? AppConfig.loadBuildGameID()
+                    : null;
+                return initializeFromAppConfigAsync(type, buildGameID);
+            }
+            catch (Exception error)
+            {
+                logCreationFailure(error);
+                throw;
+            }
+        }
+
         /// <summary>创建实际运行平台并开始 SDK 初始化，重复调用复用同一个初始化任务。</summary>
         public static Task initializeAsync(PlatformSettings settings)
         {
@@ -24,9 +42,16 @@ namespace Core.Platform
             }
             catch (Exception error)
             {
-                CoreLog.Warning(LogCategory.Platform, $"[Core.Platform] 平台实例创建失败。{error.Message}");
+                logCreationFailure(error);
                 throw;
             }
+        }
+
+        /// <summary>记录平台选择或创建失败的诊断。</summary>
+        private static void logCreationFailure(Exception error)
+        {
+            string detail = error is PlatformNotSupportedException ? error.Message : error.ToString();
+            CoreLog.Warning(LogCategory.Platform, $"[Core.Platform] 平台实例创建失败。{detail}");
         }
 
         /// <summary>为指定的平台创建并初始化对应实例。</summary>
@@ -36,6 +61,22 @@ namespace Core.Platform
             {
                 if (settings == null) throw new ArgumentNullException(nameof(settings));
                 m_instance = createPlatform(type, settings);
+            }
+
+            return m_instance.initializeAsync();
+        }
+
+        /// <summary>以包内 ID 或显式选定的 ID 解析马甲，并在创建平台后固定选择。</summary>
+        internal static Task initializeFromAppConfigAsync(PlatformType type, int? buildGameID)
+        {
+            if (m_instance != null && !AppConfig.isLocked)
+                throw new InvalidOperationException("平台已通过 PlatformSettings 初始化，本次运行无法切换到 AppConfig 初始化。");
+
+            AppConfigItem item = AppConfig.selectForStartup(buildGameID);
+            if (m_instance == null)
+            {
+                m_instance = createPlatform(type, item.platformSettings);
+                AppConfig.lockSelection();
             }
 
             return m_instance.initializeAsync();
@@ -86,6 +127,7 @@ namespace Core.Platform
         {
             m_instance = null;
             m_channel = default;
+            AppConfig.reset();
         }
     }
 }

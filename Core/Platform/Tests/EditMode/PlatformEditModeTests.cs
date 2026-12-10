@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Core.Logging;
@@ -116,6 +117,109 @@ namespace Core.Platform.Tests.EditMode
             Assert.That(PlatformManager.instance, Is.SameAs(platform));
         }
 
+        [Test]
+        public void registersVariantsAndResetsTheSelectionForANewSession()
+        {
+            var first = new AppConfigItem(1, "主包");
+            var second = new AppConfigItem(2, "马甲包");
+
+            Assert.Throws<InvalidOperationException>(() => AppConfig.getAppConfig());
+            Assert.Throws<ArgumentOutOfRangeException>(() => AppConfig.register(new AppConfigItem(0, "无效包")));
+            AppConfig.register(first);
+            AppConfig.register(second);
+            Assert.That(Assert.Throws<InvalidOperationException>(() => AppConfig.register(first)).Message, Does.Contain("gameID 1"));
+            Assert.That(Assert.Throws<InvalidOperationException>(() => AppConfig.setCurrentGameID(3)).Message, Does.Contain("gameID 3"));
+
+            AppConfig.setCurrentGameID(1);
+            Assert.That(AppConfig.getAppConfig(), Is.SameAs(first));
+            AppConfig.setCurrentGameID(2);
+            Assert.That(AppConfig.getGameID(), Is.EqualTo(2));
+            Assert.That(AppConfig.getAppConfig(), Is.SameAs(second));
+
+            PlatformManager.reset();
+            Assert.Throws<InvalidOperationException>(() => AppConfig.getGameID());
+            Assert.Throws<InvalidOperationException>(() => AppConfig.setCurrentGameID(2));
+            Assert.DoesNotThrow(() => AppConfig.register(second));
+        }
+
+        [TestCase(PlatformType.Wechat, 1, "wx-a")]
+        [TestCase(PlatformType.Wechat, 2, "wx-b")]
+        [TestCase(PlatformType.Douyin, 1, "tt-a")]
+        [TestCase(PlatformType.Douyin, 2, "tt-b")]
+        public void combinesThePackagedGameIDWithTheActiveChannel(PlatformType type, int gameID, string adUnitId)
+        {
+            AppConfig.register(new AppConfigItem(1, "主包", new PlatformSettings
+            {
+                wechatRewardedAdUnitId = "wx-a",
+                douyinRewardedAdUnitId = "tt-a"
+            }));
+            AppConfig.register(new AppConfigItem(2, "马甲包", new PlatformSettings
+            {
+                wechatRewardedAdUnitId = "wx-b",
+                douyinRewardedAdUnitId = "tt-b"
+            }));
+            var platform = new TestPlatform(type);
+            PlatformManager.register(type, settings =>
+            {
+                string selected = type == PlatformType.Wechat
+                    ? settings.wechatRewardedAdUnitId
+                    : settings.douyinRewardedAdUnitId;
+                Assert.That(selected, Is.EqualTo(adUnitId));
+                return platform;
+            });
+
+            Task initialization = PlatformManager.initializeFromAppConfigAsync(type, gameID);
+            Assert.That(AppConfig.getGameID(), Is.EqualTo(gameID));
+            Assert.That(PlatformManager.instance, Is.SameAs(platform));
+            Assert.That(PlatformManager.initializeFromAppConfigAsync(type, gameID), Is.SameAs(initialization));
+            Assert.That(platform.initializeCalls, Is.EqualTo(1));
+            Assert.Throws<InvalidOperationException>(() => AppConfig.setCurrentGameID(gameID == 1 ? 2 : 1));
+            platform.ready.SetResult(true);
+        }
+
+        [Test]
+        public void rejectsAConflictingOrUnknownPackagedGameIDBeforeCreatingAPlatform()
+        {
+            AppConfig.register(new AppConfigItem(1, "主包"));
+            AppConfig.register(new AppConfigItem(2, "马甲包"));
+            var platform = new TestPlatform(PlatformType.Wechat);
+            PlatformManager.register(PlatformType.Wechat, _ => platform);
+
+            Assert.Throws<InvalidOperationException>(() => PlatformManager.initializeFromAppConfigAsync(PlatformType.Wechat, 3));
+            AppConfig.setCurrentGameID(1);
+            Assert.Throws<InvalidOperationException>(() => PlatformManager.initializeFromAppConfigAsync(PlatformType.Wechat, 2));
+            Assert.That(platform.initializeCalls, Is.Zero);
+
+            AppConfig.setCurrentGameID(2);
+            PlatformManager.initializeFromAppConfigAsync(PlatformType.Wechat, 2);
+            Assert.That(platform.initializeCalls, Is.EqualTo(1));
+            platform.ready.SetResult(true);
+        }
+
+        [Test]
+        public void usesExplicitSelectionInTheEditorAndKeepsLegacyInitializationAvailable()
+        {
+            AppConfig.register(new AppConfigItem(1, "主包"));
+            Assert.Throws<InvalidOperationException>(() => PlatformManager.initializeFromAppConfigAsync(PlatformType.Windows, null));
+            AppConfig.setCurrentGameID(1);
+            PlatformManager.initializeAsync().GetAwaiter().GetResult();
+            Assert.That(PlatformManager.instance.Type, Is.EqualTo(PlatformType.Windows));
+
+            PlatformManager.reset();
+            Task legacyInitialization = PlatformManager.initializeAsync(new PlatformSettings());
+            Assert.That(PlatformManager.initializeAsync(new PlatformSettings()), Is.SameAs(legacyInitialization));
+            Assert.Throws<InvalidOperationException>(() => PlatformManager.initializeFromAppConfigAsync(PlatformType.Windows, null));
+        }
+
+        [TestCase("")]
+        [TestCase("0")]
+        [TestCase("abc")]
+        public void rejectsInvalidPackagedGameID(string value)
+        {
+            Assert.Throws<InvalidOperationException>(() => AppConfig.parseBuildGameID(value));
+            Assert.That(AppConfig.parseBuildGameID("2"), Is.EqualTo(2));
+        }
+
         /// <summary>登录和广告等待同一次初始化，两个广告方法共享播放状态。</summary>
         [UnityTest]
         public IEnumerator waitsForInitializationAndBlocksOverlappingAds()
@@ -224,7 +328,39 @@ namespace Core.Platform.Tests.EditMode
             }));
         }
 
-        /// <summary>SDK 没有回调时结束等待，解除监听，并允许业务发起下一次广告请求。</summary>
+        /// <summary>提前准备只创建实例，展示时复用有效实例或重新创建失败实例。</summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void preparedAdIsUsedOnceOrRecreatedAfterFailure(bool preparationFailed)
+        {
+            AdPlayback displaying = null;
+            int creations = 0;
+            int cleanups = 0;
+            Func<AdPlayback, Action> setup = request =>
+            {
+                creations++;
+                request.onComplete(() => cleanups++);
+                return () => displaying = request;
+            };
+            var prepared = new AdPlayback(PlatformType.Douyin, "插屏广告").prepare(setup);
+            AdPlayback first = prepared;
+            if (preparationFailed) prepared.fail("预初始化失败。");
+
+            Assert.That(creations, Is.EqualTo(1));
+            Assert.That(displaying, Is.Null);
+
+            Task<bool> result = AdPlayback.playPrepared(ref prepared, PlatformType.Douyin, "插屏广告", setup);
+            Assert.That(prepared, Is.Null);
+            Assert.That(result.IsCompleted, Is.False);
+            Assert.That(ReferenceEquals(displaying, first), Is.EqualTo(!preparationFailed));
+            Assert.That(creations, Is.EqualTo(preparationFailed ? 2 : 1));
+
+            displaying.closeInterstitial();
+            Assert.That(result.GetAwaiter().GetResult(), Is.True);
+            Assert.That(cleanups, Is.EqualTo(creations));
+        }
+
+        /// <summary>抖音插屏没有回调时超时，解除监听并允许发起下一次广告请求。</summary>
         [UnityTest]
         public IEnumerator interstitialTimeoutReleasesPlatformForNextRequest()
         {
@@ -235,7 +371,7 @@ namespace Core.Platform.Tests.EditMode
             platform.interstitial = () => playback.play(request =>
             {
                 request.onComplete(() => detached++);
-                request.waitForCallback(0.05, "等待 SDK 加载回调超时。");
+                request.waitForCallback(0.05, "等待 SDK 加载或展示回调超时。");
             });
             Task<bool> first = platform.showInterstitialAdAsync();
             Assert.That(first.IsCompleted, Is.False);
@@ -246,16 +382,16 @@ namespace Core.Platform.Tests.EditMode
             Assert.That(first.GetAwaiter().GetResult(), Is.False);
             Assert.That(detached, Is.EqualTo(1));
             playback.closeInterstitial();
-            Assert.That(m_messages.FindAll(message => message.Contains("等待 SDK 加载回调超时。")), Has.Count.EqualTo(1));
+            Assert.That(m_messages.FindAll(message => message.Contains("等待 SDK 加载或展示回调超时。")), Has.Count.EqualTo(1));
             Assert.That(m_messages, Does.Not.Contain("[Core.Platform] Douyin 插屏广告已关闭。"));
 
             platform.interstitial = () => Task.FromResult(true);
             Assert.That(platform.showInterstitialAdAsync().GetAwaiter().GetResult(), Is.True);
         }
 
-        /// <summary>激励广告先收到 SDK 错误，重试无回调时也能失败解锁。</summary>
+        /// <summary>激励广告重试时继续等待，收到 SDK 错误后才释放请求。</summary>
         [UnityTest]
-        public IEnumerator rewardedErrorAndSilentRetryBothCompleteWithoutReward()
+        public IEnumerator rewardedRetryWaitsForSdkFailure()
         {
             var platform = new TestPlatform(PlatformType.Douyin);
             platform.ready.SetResult(true);
@@ -272,11 +408,12 @@ namespace Core.Platform.Tests.EditMode
             {
                 request.onComplete(() => detached++);
                 request.loaded();
-                request.waitForCallback(0.05, "等待 SDK 展示结果或关闭回调超时。");
             });
             Task<bool> pending = platform.showRewardAdAsync();
+            yield return null;
             Assert.That(pending.IsCompleted, Is.False);
 
+            retry.fail("SDK 回调失败。错误码 1002。");
             double deadline = Time.realtimeSinceStartupAsDouble + 3;
             while (!pending.IsCompleted && Time.realtimeSinceStartupAsDouble < deadline) yield return null;
             Assert.That(pending.IsCompleted, Is.True);
@@ -305,6 +442,7 @@ namespace Core.Platform.Tests.EditMode
                 request.observeSdkExceptions(() => _ = invokeSdkAfterCreateAsync());
             });
 
+            LogAssert.Expect(LogType.Warning, new Regex("SDK 异步异常。System.InvalidOperationException: interstitial ad is not created"));
             SynchronizationContext original = SynchronizationContext.Current;
             Task<bool> first = platform.showInterstitialAdAsync();
             Assert.That(SynchronizationContext.Current, Is.SameAs(original));
@@ -313,8 +451,9 @@ namespace Core.Platform.Tests.EditMode
             Assert.That(first.IsCompleted, Is.True);
             Assert.That(first.GetAwaiter().GetResult(), Is.False);
             Assert.That(detached, Is.EqualTo(1));
-            Assert.That(m_messages.FindAll(message => message.Contains("SDK 异步异常。interstitial ad is not created")),
-                Has.Count.EqualTo(1));
+            var failures = m_messages.FindAll(message => message.Contains("SDK 异步异常。"));
+            Assert.That(failures, Has.Count.EqualTo(1));
+            Assert.That(failures[0], Does.Contain(nameof(throwSdkErrorAfterYield)));
             Assert.That(m_messages, Does.Not.Contain("[Core.Platform] Douyin 插屏广告等待 SDK 回调超时。"));
 
             platform.interstitial = () => Task.FromResult(true);
@@ -368,22 +507,24 @@ namespace Core.Platform.Tests.EditMode
             }));
         }
 
-        /// <summary>广告在 SDK 初始化失败时记录请求失败，保留 SDK 原因。</summary>
+        /// <summary>SDK 初始化堆栈只输出一次，广告与登录仍分别报告失败原因。</summary>
         [Test]
         public void failedSdkInitializationExplainsAdFailure()
         {
             var platform = new TestPlatform(PlatformType.Wechat);
             platform.ready.SetException(new InvalidOperationException("SDK 连接失败"));
+            LogAssert.Expect(LogType.Warning, new Regex("SDK 初始化失败。System.InvalidOperationException: SDK 连接失败"));
 
             Assert.That(platform.showRewardAdAsync().GetAwaiter().GetResult(), Is.False);
+            Assert.Throws<InvalidOperationException>(() => platform.loginAsync().GetAwaiter().GetResult());
             Assert.That(platform.adCalls, Is.Zero);
-            Assert.That(m_messages, Is.EqualTo(new[]
-            {
-                "[Core.Platform] Wechat 激励广告请求开始。",
-                "[Core.Platform] Wechat SDK 初始化开始。",
-                "[Core.Platform] Wechat SDK 初始化失败。SDK 连接失败",
-                "[Core.Platform] Wechat 激励广告请求失败。SDK 连接失败"
-            }));
+            Assert.That(platform.loginCalls, Is.Zero);
+            Assert.That(platform.initializeCalls, Is.EqualTo(1));
+            var exceptionLogs = m_messages.FindAll(message => message.Contains("System.InvalidOperationException"));
+            Assert.That(exceptionLogs, Has.Count.EqualTo(1));
+            Assert.That(exceptionLogs[0], Does.Contain("initializeCoreAsync"));
+            Assert.That(m_messages, Does.Contain("[Core.Platform] Wechat 激励广告请求失败。SDK 连接失败"));
+            Assert.That(m_messages, Does.Contain("[Core.Platform] Wechat 登录失败。SDK 连接失败"));
         }
 
         /// <summary>登录终态只记录成功状态或明确的失败原因。</summary>
@@ -399,11 +540,10 @@ namespace Core.Platform.Tests.EditMode
             if (success) Assert.That(platform.loginAsync().GetAwaiter().GetResult(), Is.EqualTo("test-code"));
             else Assert.Throws<InvalidOperationException>(() => platform.loginAsync().GetAwaiter().GetResult());
 
-            Assert.That(m_messages, Is.EqualTo(new[]
-            {
-                "[Core.Platform] Wechat 登录开始。",
-                success ? "[Core.Platform] Wechat 登录成功。" : "[Core.Platform] Wechat 登录失败。SDK 错误码 400"
-            }));
+            Assert.That(m_messages, Has.Count.EqualTo(2));
+            Assert.That(m_messages[0], Is.EqualTo("[Core.Platform] Wechat 登录开始。"));
+            if (success) Assert.That(m_messages[1], Is.EqualTo("[Core.Platform] Wechat 登录成功。"));
+            else Assert.That(m_messages[1], Does.StartWith("[Core.Platform] Wechat 登录失败。System.InvalidOperationException: SDK 错误码 400"));
         }
 
         /// <summary>单独使用 Platform 开关过滤初始化、登录和广告日志。</summary>
@@ -419,6 +559,7 @@ namespace Core.Platform.Tests.EditMode
             Assert.That(platform.loginAsync().GetAwaiter().GetResult(), Is.EqualTo("test-code"));
             Assert.That(platform.showRewardAdAsync().GetAwaiter().GetResult(), Is.True);
             new AdPlayback(PlatformType.Wechat, "插屏广告").play(request => request.closeInterstitial());
+            new AdPlayback(PlatformType.Wechat, "插屏广告").play(_ => throw new InvalidOperationException("SDK 调用失败"));
             Assert.That(m_messages, Is.Empty);
         }
     }

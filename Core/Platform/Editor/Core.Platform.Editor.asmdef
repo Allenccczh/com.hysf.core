@@ -1,0 +1,10 @@
+{
+    "name": "Core.Platform.Editor",
+    "rootNamespace": "Core.Platform.Editor",
+    "references": [
+        "Core.Runtime"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ]
+}

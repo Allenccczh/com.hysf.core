@@ -45,7 +45,7 @@ namespace Core.Platform
                 SynchronizationContext previous = Current;
                 SetSynchronizationContext(this);
                 try { callback(state); }
-                catch (Exception error) { m_playback.fail($"SDK 异步异常。{error.Message}"); }
+                catch (Exception error) { m_playback.fail($"SDK 异步异常。{error}"); }
                 finally { SetSynchronizationContext(previous); }
             }
         }
@@ -54,6 +54,7 @@ namespace Core.Platform
             new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly string m_logPrefix;
         private Action m_detach;
+        private Action m_show;
         private bool m_completed;
         private bool m_loaded;
         private bool m_shown;
@@ -69,16 +70,26 @@ namespace Core.Platform
         internal T initialize<T>(string adUnitId, Func<T> create) where T : class
         {
             CoreLog.Log(LogCategory.Platform, $"{m_logPrefix}初始化开始。");
+            if (string.IsNullOrWhiteSpace(adUnitId))
+            {
+                fail("初始化失败。未配置广告位 ID。");
+                return null;
+            }
+
             try
             {
-                if (string.IsNullOrWhiteSpace(adUnitId)) throw new InvalidOperationException("未配置广告位 ID。");
-                T ad = create() ?? throw new InvalidOperationException("SDK 未创建广告对象。");
+                T ad = create();
+                if (ad == null)
+                {
+                    fail("初始化失败。SDK 未创建广告对象。");
+                    return null;
+                }
                 CoreLog.Log(LogCategory.Platform, $"{m_logPrefix}初始化成功。");
                 return ad;
             }
             catch (Exception error)
             {
-                finish(false, $"初始化失败。{error.Message}", warning: true);
+                fail($"初始化失败。{error}");
                 return null;
             }
         }
@@ -86,9 +97,31 @@ namespace Core.Platform
         /// <summary>启动原生广告，创建和展示阶段的同步错误也会完成本次请求。</summary>
         internal Task<bool> play(Action<AdPlayback> show)
         {
+            if (m_completed) return m_result.Task;
             try { show(this); }
-            catch (Exception error) { fail($"调用失败。{error.Message}"); }
+            catch (Exception error) { fail($"调用失败。{error}"); }
             return m_result.Task;
+        }
+
+        /// <summary>提前创建广告并注册回调，保存实际展示时执行的操作。</summary>
+        internal AdPlayback prepare(Func<AdPlayback, Action> setup)
+        {
+            _ = play(request =>
+            {
+                Action show = setup(request);
+                if (!m_completed) m_show = show;
+            });
+            return this;
+        }
+
+        /// <summary>取出提前创建的广告，创建失败或已使用时重新准备。</summary>
+        internal static Task<bool> playPrepared(ref AdPlayback prepared, PlatformType platform, string adName,
+            Func<AdPlayback, Action> setup)
+        {
+            AdPlayback request = prepared;
+            prepared = null;
+            if (request == null || request.IsCompleted) request = new AdPlayback(platform, adName).prepare(setup);
+            return request.play(playback => playback.m_show());
         }
 
         /// <summary>让本次 SDK 的 async void 调用把异步异常投递给广告请求。</summary>
@@ -171,12 +204,13 @@ namespace Core.Platform
         {
             if (m_completed) return;
             m_completed = true;
+            m_show = null;
 
             if (warning) CoreLog.Warning(LogCategory.Platform, m_logPrefix + message);
             else CoreLog.Log(LogCategory.Platform, m_logPrefix + message);
 
             try { m_detach?.Invoke(); }
-            catch (Exception error) { CoreLog.Warning(LogCategory.Platform, $"{m_logPrefix}监听清理失败。{error.Message}"); }
+            catch (Exception error) { CoreLog.Warning(LogCategory.Platform, $"{m_logPrefix}监听清理失败。{error}"); }
             finally
             {
                 m_detach = null;
