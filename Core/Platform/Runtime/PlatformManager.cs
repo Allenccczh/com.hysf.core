@@ -9,14 +9,24 @@ namespace Core.Platform
     public static class PlatformManager
     {
         private static PlatformBase m_instance;
-        private static (PlatformType type, Func<PlatformSettings, PlatformBase> create) m_channel;
+        private static (PlatformType type, Func<AppConfigItem, PlatformBase> create) m_channel;
 
         /// <summary>获取游戏启动时创建的平台实例。</summary>
         public static PlatformBase instance => m_instance ??
             throw new InvalidOperationException("Call PlatformManager.initializeAsync() at startup.");
 
         /// <summary>使用当前马甲配置创建并初始化实际平台。</summary>
-        public static Task initializeAsync()
+        public static Task initializeAsync() => initialize(null, null);
+
+        /// <summary>按 Game ID 解析当前马甲，并在构建包没有 ID 时使用备用 ID。</summary>
+        public static Task initializeAsync(Func<int, AppConfigItem> resolveConfig, int? fallbackGameID = null)
+        {
+            if (resolveConfig == null) throw new ArgumentNullException(nameof(resolveConfig));
+            return initialize(resolveConfig, fallbackGameID);
+        }
+
+        /// <summary>识别当前渠道及包内 Game ID，并统一处理平台创建失败。</summary>
+        private static Task initialize(Func<int, AppConfigItem> resolveConfig, int? fallbackGameID)
         {
             try
             {
@@ -24,21 +34,7 @@ namespace Core.Platform
                 int? buildGameID = type == PlatformType.Wechat || type == PlatformType.Douyin
                     ? AppConfig.loadBuildGameID()
                     : null;
-                return initializeFromAppConfigAsync(type, buildGameID);
-            }
-            catch (Exception error)
-            {
-                logCreationFailure(error);
-                throw;
-            }
-        }
-
-        /// <summary>创建实际运行平台并开始 SDK 初始化，重复调用复用同一个初始化任务。</summary>
-        public static Task initializeAsync(PlatformSettings settings)
-        {
-            try
-            {
-                return initializeAsync(getBuildPlatformType(), settings);
+                return initializeFromAppConfigAsync(type, buildGameID, resolveConfig, fallbackGameID);
             }
             catch (Exception error)
             {
@@ -54,28 +50,14 @@ namespace Core.Platform
             CoreLog.Warning(LogCategory.Platform, $"[Core.Platform] 平台实例创建失败。{detail}");
         }
 
-        /// <summary>为指定的平台创建并初始化对应实例。</summary>
-        internal static Task initializeAsync(PlatformType type, PlatformSettings settings)
-        {
-            if (m_instance == null)
-            {
-                if (settings == null) throw new ArgumentNullException(nameof(settings));
-                m_instance = createPlatform(type, settings);
-            }
-
-            return m_instance.initializeAsync();
-        }
-
         /// <summary>以包内 ID 或显式选定的 ID 解析马甲，并在创建平台后固定选择。</summary>
-        internal static Task initializeFromAppConfigAsync(PlatformType type, int? buildGameID)
+        internal static Task initializeFromAppConfigAsync(PlatformType type, int? buildGameID,
+            Func<int, AppConfigItem> resolveConfig = null, int? fallbackGameID = null)
         {
-            if (m_instance != null && !AppConfig.isLocked)
-                throw new InvalidOperationException("平台已通过 PlatformSettings 初始化，本次运行无法切换到 AppConfig 初始化。");
-
-            AppConfigItem item = AppConfig.selectForStartup(buildGameID);
+            AppConfigItem item = AppConfig.selectForStartup(buildGameID, resolveConfig, fallbackGameID);
             if (m_instance == null)
             {
-                m_instance = createPlatform(type, item.platformSettings);
+                m_instance = createPlatform(type, item);
                 AppConfig.lockSelection();
             }
 
@@ -83,13 +65,13 @@ namespace Core.Platform
         }
 
         /// <summary>在场景加载前登记当前小游戏渠道的实现。</summary>
-        internal static void register(PlatformType type, Func<PlatformSettings, PlatformBase> create)
+        internal static void register(PlatformType type, Func<AppConfigItem, PlatformBase> create)
         {
             m_channel = (type, create);
         }
 
         /// <summary>创建运行平台，小游戏 SDK 缺失时报告明确的启动错误。</summary>
-        private static PlatformBase createPlatform(PlatformType type, PlatformSettings settings)
+        private static PlatformBase createPlatform(PlatformType type, AppConfigItem config)
         {
             switch (type)
             {
@@ -97,7 +79,7 @@ namespace Core.Platform
                 case PlatformType.Web: return new PlatformWeb();
                 case PlatformType.Wechat:
                 case PlatformType.Douyin:
-                    if (m_channel.type == type && m_channel.create != null) return m_channel.create(settings);
+                    if (m_channel.type == type && m_channel.create != null) return m_channel.create(config);
                     throw new InvalidOperationException($"未加载 {type} 的官方 C# SDK 或渠道程序集。请检查 SDK 安装和子平台配置。");
                 default: throw new PlatformNotSupportedException($"Unsupported platform: {type}");
             }

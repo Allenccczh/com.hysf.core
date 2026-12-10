@@ -93,7 +93,9 @@ namespace Core.Platform.Tests.EditMode
         [TestCase(PlatformType.Web, typeof(PlatformWeb))]
         public void desktopResults(PlatformType type, Type expected)
         {
-            PlatformManager.initializeAsync(type, new PlatformSettings()).GetAwaiter().GetResult();
+            AppConfig.register(new AppConfigItem(1, "主包"));
+            AppConfig.setCurrentGameID(1);
+            PlatformManager.initializeFromAppConfigAsync(type, null).GetAwaiter().GetResult();
             Assert.That(PlatformManager.instance.GetType(), Is.EqualTo(expected));
             Assert.That(PlatformManager.instance.showRewardAdAsync().GetAwaiter().GetResult(), Is.True);
             Assert.That(PlatformManager.instance.showInterstitialAdAsync().GetAwaiter().GetResult(), Is.False);
@@ -105,15 +107,16 @@ namespace Core.Platform.Tests.EditMode
         [TestCase(PlatformType.Douyin)]
         public void selectsOnlyRegisteredChannel(PlatformType type)
         {
-            var settings = new PlatformSettings();
-            Assert.Throws<InvalidOperationException>(() => PlatformManager.initializeAsync(type, settings));
+            var config = new AppConfigItem(1, "主包");
+            AppConfig.register(config);
+            Assert.Throws<InvalidOperationException>(() => PlatformManager.initializeFromAppConfigAsync(type, 1));
             var platform = new TestPlatform(type);
             PlatformManager.register(type, provided =>
             {
-                Assert.That(provided, Is.SameAs(settings));
+                Assert.That(provided, Is.SameAs(config));
                 return platform;
             });
-            PlatformManager.initializeAsync(type, settings);
+            PlatformManager.initializeFromAppConfigAsync(type, 1);
             Assert.That(PlatformManager.instance, Is.SameAs(platform));
         }
 
@@ -142,29 +145,25 @@ namespace Core.Platform.Tests.EditMode
             Assert.DoesNotThrow(() => AppConfig.register(second));
         }
 
-        [TestCase(PlatformType.Wechat, 1, "wx-a")]
-        [TestCase(PlatformType.Wechat, 2, "wx-b")]
-        [TestCase(PlatformType.Douyin, 1, "tt-a")]
-        [TestCase(PlatformType.Douyin, 2, "tt-b")]
-        public void combinesThePackagedGameIDWithTheActiveChannel(PlatformType type, int gameID, string adUnitId)
+        /// <summary>每个渠道从选中的马甲读取自己的激励和插屏广告位。</summary>
+        [TestCase(PlatformType.Wechat, 1, "wx-a", "wx-interstitial-a")]
+        [TestCase(PlatformType.Wechat, 2, "wx-b", "wx-interstitial-b")]
+        [TestCase(PlatformType.Douyin, 1, "tt-a", "tt-interstitial-a")]
+        [TestCase(PlatformType.Douyin, 2, "tt-b", "tt-interstitial-b")]
+        public void combinesThePackagedGameIDWithTheActiveChannel(PlatformType type, int gameID,
+            string rewardId, string interstitialId)
         {
-            AppConfig.register(new AppConfigItem(1, "主包", new PlatformSettings
-            {
-                wechatRewardedAdUnitId = "wx-a",
-                douyinRewardedAdUnitId = "tt-a"
-            }));
-            AppConfig.register(new AppConfigItem(2, "马甲包", new PlatformSettings
-            {
-                wechatRewardedAdUnitId = "wx-b",
-                douyinRewardedAdUnitId = "tt-b"
-            }));
+            AppConfig.register(new AppConfigItem(1, "主包",
+                "wx-a", "wx-interstitial-a", "tt-a", "tt-interstitial-a"));
+            AppConfig.register(new AppConfigItem(2, "马甲包",
+                "wx-b", "wx-interstitial-b", "tt-b", "tt-interstitial-b"));
             var platform = new TestPlatform(type);
-            PlatformManager.register(type, settings =>
+            PlatformManager.register(type, config =>
             {
-                string selected = type == PlatformType.Wechat
-                    ? settings.wechatRewardedAdUnitId
-                    : settings.douyinRewardedAdUnitId;
-                Assert.That(selected, Is.EqualTo(adUnitId));
+                Assert.That(type == PlatformType.Wechat ? config.wechatRewardedAdUnitId : config.douyinRewardedAdUnitId,
+                    Is.EqualTo(rewardId));
+                Assert.That(type == PlatformType.Wechat ? config.wechatInterstitialAdUnitId : config.douyinInterstitialAdUnitId,
+                    Is.EqualTo(interstitialId));
                 return platform;
             });
 
@@ -175,6 +174,31 @@ namespace Core.Platform.Tests.EditMode
             Assert.That(platform.initializeCalls, Is.EqualTo(1));
             Assert.Throws<InvalidOperationException>(() => AppConfig.setCurrentGameID(gameID == 1 ? 2 : 1));
             platform.ready.SetResult(true);
+        }
+
+        /// <summary>旧版嵌套广告位在 Unity 反序列化后仍可从马甲配置直接读取。</summary>
+        [Test]
+        public void migratesSerializedAdUnitIds()
+        {
+            const string serialized = @"{
+                ""m_gameID"": 1,
+                ""m_name"": ""主包"",
+                ""m_wechatRewardedAdUnitId"": ""wx-new"",
+                ""m_platformSettings"": {
+                    ""wechatRewardedAdUnitId"": ""wx-old"",
+                    ""wechatInterstitialAdUnitId"": ""wx-interstitial"",
+                    ""douyinRewardedAdUnitId"": ""tt-reward"",
+                    ""douyinInterstitialAdUnitId"": ""tt-interstitial""
+                }
+            }";
+
+            AppConfigItem config = JsonUtility.FromJson<AppConfigItem>(serialized);
+            AppConfigItem reloaded = JsonUtility.FromJson<AppConfigItem>(JsonUtility.ToJson(config));
+
+            Assert.That(reloaded.wechatRewardedAdUnitId, Is.EqualTo("wx-new"));
+            Assert.That(reloaded.wechatInterstitialAdUnitId, Is.EqualTo("wx-interstitial"));
+            Assert.That(reloaded.douyinRewardedAdUnitId, Is.EqualTo("tt-reward"));
+            Assert.That(reloaded.douyinInterstitialAdUnitId, Is.EqualTo("tt-interstitial"));
         }
 
         [Test]
@@ -196,19 +220,66 @@ namespace Core.Platform.Tests.EditMode
             platform.ready.SetResult(true);
         }
 
+        /// <summary>编辑器使用显式选择的游戏 ID 并复用初始化任务。</summary>
         [Test]
-        public void usesExplicitSelectionInTheEditorAndKeepsLegacyInitializationAvailable()
+        public void usesExplicitSelectionInTheEditor()
         {
             AppConfig.register(new AppConfigItem(1, "主包"));
             Assert.Throws<InvalidOperationException>(() => PlatformManager.initializeFromAppConfigAsync(PlatformType.Windows, null));
             AppConfig.setCurrentGameID(1);
-            PlatformManager.initializeAsync().GetAwaiter().GetResult();
+            Task initialization = PlatformManager.initializeAsync();
+            initialization.GetAwaiter().GetResult();
             Assert.That(PlatformManager.instance.Type, Is.EqualTo(PlatformType.Windows));
+            Assert.That(PlatformManager.initializeAsync(), Is.SameAs(initialization));
+        }
 
-            PlatformManager.reset();
-            Task legacyInitialization = PlatformManager.initializeAsync(new PlatformSettings());
-            Assert.That(PlatformManager.initializeAsync(new PlatformSettings()), Is.SameAs(legacyInitialization));
-            Assert.Throws<InvalidOperationException>(() => PlatformManager.initializeFromAppConfigAsync(PlatformType.Windows, null));
+        /// <summary>微信和抖音只解析一次生效的 ID，并与已有初始化入口共享结果。</summary>
+        [TestCase(PlatformType.Wechat, true)]
+        [TestCase(PlatformType.Wechat, false)]
+        [TestCase(PlatformType.Douyin, true)]
+        [TestCase(PlatformType.Douyin, false)]
+        public void resolvesOnlyTheSelectedGameID(PlatformType type, bool hasPackagedID)
+        {
+            int? packagedID = hasPackagedID ? 1 : null;
+            int expectedID = hasPackagedID ? 1 : 2;
+            var platform = new TestPlatform(type);
+            AppConfigItem resolved = null;
+            int lookups = 0;
+            Func<int, AppConfigItem> resolve = gameID =>
+            {
+                lookups++;
+                Assert.That(gameID, Is.EqualTo(expectedID));
+                return resolved = new AppConfigItem(gameID, "马甲包");
+            };
+            PlatformManager.register(type, config =>
+            {
+                Assert.That(config, Is.SameAs(resolved));
+                return platform;
+            });
+
+            Task initialization = PlatformManager.initializeFromAppConfigAsync(type, packagedID, resolve, 2);
+            Assert.That(PlatformManager.initializeFromAppConfigAsync(type, packagedID, resolve, 2), Is.SameAs(initialization));
+            Assert.That(PlatformManager.initializeFromAppConfigAsync(type, packagedID), Is.SameAs(initialization));
+            Assert.DoesNotThrow(() => AppConfig.setCurrentGameID(expectedID));
+            Assert.That(AppConfig.getAppConfig(), Is.SameAs(resolved));
+            Assert.That(lookups, Is.EqualTo(1));
+            Assert.That(platform.initializeCalls, Is.EqualTo(1));
+            platform.ready.SetResult(true);
+        }
+
+        /// <summary>编辑器使用备用 ID，配置解析失败后可重新发起初始化。</summary>
+        [Test]
+        public void canRetryAfterInvalidResolvedConfig()
+        {
+            Assert.Throws<InvalidOperationException>(() => PlatformManager.initializeAsync(_ => null));
+            Assert.Throws<ArgumentOutOfRangeException>(() => PlatformManager.initializeAsync(_ => null, 0));
+            Assert.Throws<InvalidOperationException>(() => PlatformManager.initializeAsync(_ => null, 1));
+            Assert.Throws<InvalidOperationException>(() => PlatformManager.initializeAsync(_ => new AppConfigItem(2, "冲突包"), 1));
+            Assert.Throws<InvalidOperationException>(() => AppConfig.getAppConfig());
+
+            PlatformManager.initializeAsync(id => new AppConfigItem(id, "主包"), 1).GetAwaiter().GetResult();
+            Assert.That(AppConfig.getGameID(), Is.EqualTo(1));
+            Assert.That(PlatformManager.instance.Type, Is.EqualTo(PlatformType.Windows));
         }
 
         [TestCase("")]
@@ -226,9 +297,9 @@ namespace Core.Platform.Tests.EditMode
         {
             var platform = new TestPlatform(PlatformType.Wechat);
             PlatformManager.register(PlatformType.Wechat, _ => platform);
-            var settings = new PlatformSettings();
-            Task init = PlatformManager.initializeAsync(PlatformType.Wechat, settings);
-            Assert.That(PlatformManager.initializeAsync(PlatformType.Wechat, settings), Is.SameAs(init));
+            AppConfig.register(new AppConfigItem(1, "主包"));
+            Task init = PlatformManager.initializeFromAppConfigAsync(PlatformType.Wechat, 1);
+            Assert.That(PlatformManager.initializeFromAppConfigAsync(PlatformType.Wechat, 1), Is.SameAs(init));
             Assert.That(platform.initializeCalls, Is.EqualTo(1));
 
             Task<string> login = PlatformManager.instance.loginAsync();
