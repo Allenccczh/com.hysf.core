@@ -1,76 +1,62 @@
 # Hysf Core
 
-Hysf Core 是面向 Unity 小游戏的基础运行库，以 Unity Package Manager（UPM）包 `com.hysf.core` 发布。它提供事件总线、命令调度、本地存储和存档，以及基于 Addressables 的资源与场景加载、加载进度、对象池、音频播放、UI 管理、日志和帧率显示。
+Hysf Core 是面向 Unity／团结引擎小游戏的基础运行库，以 Unity Package Manager（UPM）包 `com.hysf.core` 发布。已有基础能力满足需求时，优先复用对应模块。
 
-## 适用版本
+**本文是使用导航，不是全部 API 手册。** 开发者与 Agent 应先按任务找到模块，再阅读该模块的前置条件、示例、生命周期和限制；不要仅凭能力名称推断接口或渠道支持。
 
-- 包清单声明的最低 Unity 版本为 **2022.3**。
-- `v0.1.0` 已在**团结引擎 1.10.1**（编辑器版本 `2022.3.62t13`）完成编译和测试。
+## 版本与安装
 
-## 通过 Git URL 安装
+- 当前包版本：**0.2.1**，版本及依赖以 [package.json](<package.json>) 为准。本次补丁补齐模块文档，不改变运行时 API 或依赖。
+- 包清单声明的最低 Unity 版本：**2022.3**。
+- 开发验证工程使用**团结引擎 1.10.1**（`2022.3.62t13`）。历史记录中 `v0.1.0` 已完成该编辑器下的编译和测试，此记录不代表后续版本或所有渠道均已全面验证。
+- 查阅文档时切换到项目锁定的版本标签或提交；升级时查阅目标版本，不将默认分支说明直接套用到旧版本。
 
-在 Unity 编辑器中打开 **Window → Package Manager**，点击 **+ → Add package from git URL...**，输入带版本标签的地址。安装完成后，可以在 **In Project** 列表中找到 **Hysf Core**。
+在编辑器中打开 **Window → Package Manager → + → Add package from git URL...**，输入固定版本地址：
 
 ```text
-https://github.com/Allenccczh/com.hysf.core.git#v0.2.0
+https://github.com/Allenccczh/com.hysf.core.git#v0.2.1
 ```
 
-## 开发与发布
+安装后在 **In Project** 列表中找到 **Hysf Core**。将使用方项目的 UPM 依赖声明和锁定文件一并纳入版本控制，不直接跟随开发分支。
 
-`main` 保留开发源码和测试。开发时可以把包放入 Unity 项目的 `Packages` 目录，或选择 **Add package from disk...** 并打开包根目录的 `package.json`。
+## 在业务脚本中引用
 
-发布时，在 `main` 更新 `package.json` 的版本和上面的安装地址，再从该提交生成 `git archive` 快照。`.gitattributes` 会排除各模块的 `Tests` 目录及其 `Tests.meta`。用快照替换 `upm` 分支的包文件并提交，核对提交的文件树，并在空白 Unity 项目中从该发布提交安装、编译。发布时只维护一个 `upm` 分支：为该分支的新发布提交创建与 `package.json` 一致的 `v<版本号>` 标签，并一同推送 `main`、`upm` 和标签，不为每个版本创建新分支。使用方建议固定版本标签，`upm` 分支会随新版本更新。
+业务脚本使用自定义 `.asmdef` 时，在 **Assembly Definition References** 中添加 **`Core.Runtime`**；默认 `Assembly-CSharp` 可以直接使用包内公共类型。基础模块共用 [Core.Runtime](<Core/Core.Runtime.asmdef>)，不是每个目录各有一个运行时程序集。
 
-## 在业务脚本中使用
+包清单声明 Addressables、uGUI 等依赖；**小游戏官方渠道 SDK 不由 Core 自动安装**，接入条件见[平台模块](<Core/Platform/README.md>)。目录名不总等于命名空间，请以模块说明和源码为准。
 
-如果业务脚本使用自定义程序集定义（`.asmdef`），在其 **Assembly Definition References** 中添加 `Core.Runtime`。默认的 `Assembly-CSharp` 可以直接引用包中的类型。
+## 按任务查找使用说明
 
-例如，使用 `LocalStorage` 记录玩家最近解锁的关卡。首次读取时，`GetInt` 返回 `null`，示例以第 1 关作为默认值。
+| 业务需求 | 模块 | 使用说明 |
+| --- | --- | --- |
+| 同步事件发布、订阅与取消 | Common / Events | [事件总线](<Core/Common/README.md#events>) |
+| 顺序／并发命令、父子命令、失败与取消 | Common / Commands | [命令调度](<Core/Common/README.md#commands>) |
+| 模块启动、逐帧更新和停止 | Common / Modules | [模块生命周期](<Core/Common/README.md#modules>) |
+| 纯 C# 单例 | Common / Singletons | [单例](<Core/Common/README.md#singletons>) |
+| 本地键值存储 | Common / Storage | [LocalStorage](<Core/Common/README.md#storage>) |
+| Unix 时间、日／周／月边界 | Common / TimeAssit | [时间工具](<Core/Common/README.md#time-assit>) |
+| 本地整数记录、周期计数和限次 | Record | [记录与周期计数](<Core/Record/README.md>) |
+| Addressables 资源、Prefab 实例、场景和资源托管池 | Resource | [资源与场景管理](<Core/Resource/README.md>) |
+| 已持有 Prefab 的独立实例复用 | Pool | [对象池](<Core/Pool/README.md>) |
+| 加载步骤加权统计、加载进度 | Load | [加载进度](<Core/Load/README.md>) |
+| 背景音乐、二维／三维音效和监听器 | Audio | [音频](<Core/Audio/README.md>) |
+| 资源 UI、场景 UI、界面栈与安全区 | UI | [UI 管理](<Core/UI/README.md>) |
+| 日志输出、分类开关和异常 | Log | [日志](<Core/Log/README.md>) |
+| 帧率及最近最长帧间隔显示 | Fps | [帧率显示](<Core/Fps/README.md>) |
+| Game ID 配置、渠道初始化、登录和广告 | Platform | [平台接入与能力矩阵](<Core/Platform/README.md>) |
 
-```csharp
-using Core.Common.Storage;
+## 接入前必读
 
-public static class LevelProgress
-{
-    private const string LevelKey = "progress.unlockedLevel";
+本包**没有统一的一键初始化脚本，也不会自动搭建业务场景**。只接入所需能力，并遵循对应模块的接入方式：
 
-    public static int Load() => LocalStorage.GetInt(LevelKey) ?? 1;
+1. **先配置日志**：创建 LogConfig，由业务启动入口显式调用 `CoreLog.Configure`，早于其他模块输出日志。漏配会有错误诊断，见[日志配置](<Core/Log/README.md>)。
+2. **需要命令时接入帧循环**：先访问所需模块的 `Instance` 完成登记，再启动 ModuleManager，并由业务宿主驱动 `Tick` 和 `Stop`，见[模块生命周期](<Core/Common/README.md#modules>)。普通工具或场景组件不因此自动纳入管理。
+3. **需要资源时配置 Addressables**：由使用方创建 Settings、分配资源／场景地址，并准备对应构建内容；取得的资源句柄和实例必须对称归还，见[资源管理](<Core/Resource/README.md>)。
+4. **需要 UI 或音频时搭建场景**：分别按 [UI](<Core/UI/README.md>) 与[音频](<Core/Audio/README.md>)说明配置组件、层级和 Inspector 引用；不能只调用 `Instance` 就期待自动创建。
+5. **需要小游戏能力时配置渠道 SDK**：在主线程初始化并等待完成；渠道支持和模拟行为以[平台矩阵](<Core/Platform/README.md#support>)为准，尤其微信插屏当前不支持。
 
-    public static void Save(int level) => LocalStorage.SetInt(LevelKey, level);
-}
-```
+## 升级、开发与发布
 
-使用资源或场景加载模块时，需要在游戏项目中创建 Addressables Settings，并为要加载的资源或场景分配地址。
-
-## 0.2.0 升级说明
-
-- 新增按 Game ID 解析配置的 `PlatformManager.initializeAsync(resolveAppConfig, fallbackGameID)` 入口，只创建并复用当前马甲配置。`fallbackGameID` 可省略，包内 Game ID 优先。
-- **配置 API 有不兼容调整**：移除 `PlatformSettings`、`AppConfigItem.platformSettings` 和 `PlatformManager.initializeAsync(PlatformSettings)`。请将四个渠道广告位直接传入 `AppConfigItem` 构造函数，并按下方模板改用配置解析入口。
-- `AppConfig.register()`、`AppConfig.setCurrentGameID()` 和无参 `PlatformManager.initializeAsync()` 仍可使用；原先传入 `PlatformSettings` 的 `AppConfigItem` 构造调用也需改为直接传入广告位。
-- 已序列化在场景或预制体中的旧嵌套广告位会在反序列化时迁移到新字段，已填写的新字段优先。该迁移不替代上述 C# 调用代码的适配。
-- 新增全局 AppConfig 启动模板，涵盖微信、抖音以及编辑器、Windows 和普通 WebGL 的备用 Game ID。
-
-## 平台模块
-
-`Core.Platform` 提供微信小游戏、抖音小游戏、Windows 和 Web 的统一入口。同一个 Unity 项目的**所有马甲包都在同一个全局启动脚本中定义**。以 `gameID` 为键，同一 ID 的微信和抖音广告位写在同一个配置分支里。把示例复制到使用方项目，取消注释后按需添加 Game ID 和广告位。 [全局 AppConfig 模板](Core/Platform/Examples/AppConfigBootstrapExample.cs)
-
-在 Unity 主线程调用 `PlatformManager.initializeAsync(resolveAppConfig)`。平台按当前 Game ID 调用解析函数，仅创建并保存命中的 `AppConfigItem`。等待初始化完成后，通过 `PlatformManager.instance` 调用 `loginAsync()`、`showRewardAdAsync()` 或 `showInterstitialAdAsync()`。
-
-小游戏通过 Build Profile 选择渠道和 Game ID。编辑器、Windows、普通 WebGL 以及有意留空 Game ID 的小游戏，可以通过 `fallbackGameID` 指定要解析的 ID。有包内 ID 时优先使用包内 ID。缺少 ID 或找不到对应配置时，初始化会报错。
-
-`AppConfig.getGameID()` 和 `AppConfig.getAppConfig()` 返回当前马甲。同一次运行重复初始化会复用当前配置和任务。已有逐项调用 `AppConfig.register()` 和无参初始化的项目可以继续使用原来的接入方式。
-
-登录返回临时凭证，用于游戏服务端兑换会话。激励广告完整观看后返回 `true`，插屏成功展示并关闭后返回 `true`。并发广告请求、播放失败或提前关闭激励广告返回 `false`，SDK 错误记录在 Unity 日志。Windows、普通 WebGL 和编辑器模拟激励广告成功，登录和插屏不可用。
-
-SDK 初始化、登录、广告加载与播放状态均由平台模块通过 `CoreLog` 记录，在 `LogConfig` 中使用 `Platform Enabled` 开关控制。测试场景使用自带的 `PlatformSdkLogConfig`。
-
-### 小游戏 SDK 安装与测试
-
-团结引擎的 MiniGame 构建使用对应子平台和官方 SDK。游戏工程安装并锁定 SDK，Core 的渠道程序集会在对应包存在并且子平台激活时参与播放器编译。当前测试工程锁定微信 WXSDK `0.1.32`，并从 `SdkPackages/TTSDK@6.9.8` 加载本地抖音 SDK。目录名中的版本用于团结引擎构建窗口的 SDK 版本识别。每次构建激活一个子平台。 [微信 SDK](https://docs.unity.cn/cn/tuanjiemanual/Manual/WechatSDK.html) · [抖音 SDK](https://docs.unity.cn/cn/tuanjiemanual/Manual/DouyinSDK.html)
-
-1. 打开测试工程中的 `Assets/Scenes/PlatformSdkTest.unity`。它已加入构建场景列表。
-2. 在 `Assets/PlatformTests/PlatformSdkTest.cs` 的 `resolveAppConfig()` 中按 Game ID 配置微信和抖音广告位。编辑器、Windows 和普通 WebGL 的预览使用 `5386`。
-3. 在 **File → Build Settings → MiniGame** 激活目标渠道。在 **Build Profile** 的 Inspector 填写小游戏 AppID、导出目录和与 `resolveAppConfig()` 匹配的 **Game ID**。只勾选本次要打的 Profile，再点击原生 **Build**。构建会将已绑定的 Game ID 写入游戏资源。
-4. 在渠道开发者工具或真机上核对场景显示的 Game ID 和平台，再使用 **测试登录**、**测试激励广告**、**测试插屏广告** 三个按钮。登录界面只报告凭证是否取得。激励视频可以分别验证完整观看和提前关闭。
-
-抖音插屏首次展示和相邻展示存在宿主频率限制。测试被拒绝时可查阅 SDK 日志中的错误码。 [抖音插屏接口](https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/api/c-api/ads/interstitial-ad)
+- **0.2.0 有配置 API 不兼容调整**：原 `PlatformSettings` 及相关初始化方式已移除；升级步骤、序列化迁移边界和兼容入口见 [0.2.0 平台迁移说明](<Core/Platform/README.md#migration-020>)。
+- 开发接入、源码测试、小游戏验证工程操作以及 `main` → `upm` 发布流程见[开发与发布说明](<Documentation~/Development.md>)。
+- UPM 发布规则保留随该版本提交的文档和[平台配置模板](<Core/Platform/Examples/AppConfigBootstrapExample.cs>)，不包含开发工程的测试场景、宿主 SDK 或各模块 Tests。现有标签不会随文档更新而变化；无法访问远端时，可查阅已安装版本随包提供的文档与公共源码，不用其他版本的示例猜测 API。
