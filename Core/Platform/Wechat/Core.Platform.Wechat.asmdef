@@ -1,0 +1,25 @@
+{
+    "name": "Core.Platform.Wechat",
+    "rootNamespace": "Core.Platform",
+    "references": [
+        "Core.Runtime",
+        "Wx"
+    ],
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "wx-runtime.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "!UNITY_EDITOR",
+        "MINIGAME_SUBPLATFORM_WEIXIN",
+        "HYSF_HAS_WXSDK"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.qq.weixin.minigame",
+            "expression": "0.1.32",
+            "define": "HYSF_HAS_WXSDK"
+        }
+    ]
+}
