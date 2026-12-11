@@ -10,6 +10,8 @@
 
 ## 场景与资源前置
 
+通过 Hierarchy 的 **GameObject → Hysf Core → UI Root** 创建 Canvas 和全屏 `Panels` 容器。容器已挂载 `UIManager`，当场景缺少活动的 `EventSystem` 时，菜单会创建带 `StandaloneInputModule` 的对象。也可导入 [Quick Start](<../../Samples~/QuickStart/README.md>) 后拖入 `UIRoot.prefab`，并按项目的输入方案配置 `EventSystem`。
+
 1. 在业务场景创建适合项目的 Canvas、CanvasScaler，并为交互 UI 配置 GraphicRaycaster、EventSystem 和对应输入模块。
 2. 在 Canvas 的 UI 根节点挂一个 `UIManager`。界面打开后会成为 Manager 的直接子节点，按此组织层级；不要依赖打开前的其他父节点继续控制布局。
 3. 一次只能存在一个有效的已注册 Manager；`Awake` 注册实例，第二个 Manager 会抛异常。`UIManager.Instance` 不会自动创建组件，无实例时抛 `InvalidOperationException`；不确定是否存在时用 `TryGetInstance(out manager)`。

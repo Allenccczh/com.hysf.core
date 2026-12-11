@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 namespace Core.Logging
@@ -44,6 +45,27 @@ namespace Core.Logging
         [Tooltip("是否允许 Core 的平台初始化、登录和广告输出日志。")]
         [SerializeField] private bool platformEnabled = true;
 
+        /// <summary>控制音乐、音效和音频组件相关日志是否允许输出。</summary>
+        [Tooltip("是否允许音乐、音效和音频组件输出日志。")]
+        [SerializeField] private bool audioEnabled = true;
+
+        /// <summary>控制自定义标签日志是否允许输出。</summary>
+        [Tooltip("是否允许使用自定义标签输出日志。")]
+        [SerializeField] private bool customTagEnabled = true;
+
+        /// <summary>控制错误和异常是否始终输出。</summary>
+        [Tooltip("是否始终输出错误和异常，即使对应的分类或自定义标签开关已关闭。")]
+        [SerializeField] private bool alwaysLogErrors = true;
+
+        /// <summary>获取错误和异常是否始终输出。</summary>
+        public bool AlwaysLogErrors => alwaysLogErrors;
+
+        /// <summary>获取自定义标签日志的开关状态。</summary>
+        public bool CustomTagEnabled => customTagEnabled;
+
+        /// <summary>创建采用字段默认值的运行时配置，由调用方负责销毁。</summary>
+        public static LogConfig CreateRuntimeDefault() => CreateInstance<LogConfig>();
+
         /// <summary>判断指定功能分类当前是否允许输出日志。</summary>
         /// <param name="category">要查询的功能日志分类；未定义的枚举值视为关闭。</param>
         /// <returns>指定分类已开启时为 true；否则为 false。</returns>
@@ -69,9 +91,58 @@ namespace Core.Logging
                     return uiEnabled;
                 case LogCategory.Platform:
                     return platformEnabled;
+                case LogCategory.Audio:
+                    return audioEnabled;
                 default:
                     return false;
             }
         }
+
+        /// <summary>设置指定功能分类的日志开关。</summary>
+        /// <exception cref="ArgumentOutOfRangeException">分类未定义时抛出。</exception>
+        public void SetEnabled(LogCategory category, bool enabled)
+        {
+            switch (category)
+            {
+                case LogCategory.Stage:
+                    stageEnabled = enabled;
+                    break;
+                case LogCategory.Login:
+                    loginEnabled = enabled;
+                    break;
+                case LogCategory.Sdk:
+                    sdkEnabled = enabled;
+                    break;
+                case LogCategory.Resource:
+                    resourceEnabled = enabled;
+                    break;
+                case LogCategory.Pool:
+                    poolEnabled = enabled;
+                    break;
+                case LogCategory.Load:
+                    loadEnabled = enabled;
+                    break;
+                case LogCategory.Command:
+                    commandEnabled = enabled;
+                    break;
+                case LogCategory.UI:
+                    uiEnabled = enabled;
+                    break;
+                case LogCategory.Platform:
+                    platformEnabled = enabled;
+                    break;
+                case LogCategory.Audio:
+                    audioEnabled = enabled;
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(category), category, null);
+            }
+        }
+
+        /// <summary>设置错误和异常是否始终输出。</summary>
+        public void SetAlwaysLogErrors(bool enabled) => alwaysLogErrors = enabled;
+
+        /// <summary>设置自定义标签日志开关。</summary>
+        public void SetCustomTagEnabled(bool enabled) => customTagEnabled = enabled;
     }
 }

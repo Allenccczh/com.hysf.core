@@ -40,11 +40,11 @@ HysfCoreDev_Unity/
 
 **以下是维护时应执行的验证步骤，不是对本次或任意版本已通过测试的声明。** 使用项目指定编辑器，先确认编译通过，再根据影响范围执行：
 
-- Edit Mode：Common、Load、Log、Platform、Record、Resource 和 UI 的现有模块测试。
+- Edit Mode：Audio、Common、Load、Log、Platform、Record、Resource 和 UI 的现有模块测试。
 - Play Mode：资源场景加载与生命周期相关测试；修改其他运行时生命周期时补充相应验证。
-- Audio、Fps 等场景组件按各自使用说明进行场景接线和人工回归，不声称其存在独立自动测试程序集。
+- Audio 的场景接线、声音播放和相机跟随，以及 Fps 的实际显示效果，按模块说明补充场景验证。
 
-模块 Tests 随 `main` 源码维护，但不随发布快照提供。外部源码包若需要被 Unity Test Runner 发现，可在**验证工程**的 UPM 清单顶层配置 `testables` 后打开 **Window → General → Test Runner**；该设置属于验证工程，不是 Core 包清单的依赖：
+模块 Tests 随 `main` 源码维护，发布快照会剔除它们。开发验证工程通过 `Packages/manifest.json` 直接依赖 `com.unity.test-framework`，生产包从 0.3.0 起移除此依赖。外部源码包若需要被 Unity Test Runner 发现，可在**验证工程**的 UPM 清单顶层配置 `testables` 后打开 **Window → General → Test Runner**；该设置属于验证工程，不是 Core 包清单的依赖：
 
 ```json
 "testables": ["com.hysf.core"]
@@ -82,8 +82,8 @@ HysfCoreDev_Unity/
 1. 在 `main` 更新[包版本](<../package.json>)与[根 README 安装地址](<../README.md#版本与安装>)，同步相关模块说明和迁移说明。版本标签、包版本和安装示例保持一致。
 2. 从选定的 `main` 提交生成 `git archive` 快照；[.gitattributes](<../.gitattributes>)会排除各模块 Tests 和对应元数据。不要手动删改开发分支的测试来制作发布包。
 3. 用快照替换 `upm` 分支包文件并提交。替换前确认操作的绝对路径和分支，保留仓库元数据；核对最终文件树，不夹带开发工程资产或宿主 SDK。
-4. 核对根导航、10 个模块说明、开发说明、配置模板和必要 `.meta` 均保留；使用文档不得依赖被排除的 Tests 或工程外路径。
-5. 在空白 Unity／团结引擎工程中从该发布提交安装，确认依赖解析、编译及受影响能力的接入。平台能力另外按目标渠道验证。
+4. 核对根导航、10 个模块说明、开发说明、配置模板、`Samples~/QuickStart` 和必要 `.meta` 均保留；使用文档不得依赖被排除的 Tests 或工程外路径。
+5. 在空白 Unity／团结引擎工程中从该发布提交安装，确认依赖解析及编译、生产包清单无 `com.unity.test-framework`，并通过 Package Manager 导入 Quick Start，确认脚本编译及预制体引用有效。平台能力另外按目标渠道验证。
 6. 为 `upm` 的发布提交创建与包版本一致的 `v<版本号>` 标签，一同推送 `main`、`upm` 和标签。不为每个版本另建发布分支，也不移动已经发布的版本标签。
 
 使用方固定标签或提交；`upm` 分支会随新版本更新，不应作为生产工程自动跟随的版本。涉及不兼容 API 时在根页保留醒目升级入口，并把具体适配步骤放在对应模块；现有例子为 [0.2.0 平台迁移](<../Core/Platform/README.md#migration-020>)。

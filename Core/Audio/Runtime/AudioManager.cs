@@ -9,12 +9,12 @@ using UnityEngine.Serialization;
 
 namespace Core.Audio
 {
-    /// <summary>由 StartScene 预置并随 Resident 根常驻，管理音乐、二维音效、固定三维发声器池和唯一监听器。</summary>
+    /// <summary>管理音乐、二维音效和可选的三维发声器池与监听器。</summary>
     [DefaultExecutionOrder(-10500)]
     public sealed class AudioManager : MonoBehaviour
     {
-        /// <summary>固定预置的三维音效发声器数量；超过此并发上限的新请求被拒绝，不截断已有声音。</summary>
-        private const int SpatialSourceCount = 16;
+        /// <summary>三维音效发声器池的默认容量。</summary>
+        private const int DefaultSpatialSourceCount = 16;
 
         /// <summary>当前运行会话中成功初始化的唯一音频组件。</summary>
         private static AudioManager activeInstance;
@@ -29,8 +29,20 @@ namespace Core.Audio
         [SerializeField] private AudioSource sound2DSource;
 
         /// <summary>在不同世界坐标独立播放三维音效的固定 AudioSource 池；每个元素必须位于不同的子节点。</summary>
-        [Tooltip("三维音效固定发声器池；必须绑定 AudioResident 子层级中 16 个不同节点上的 AudioSource，池满时新请求不播放。")]
+        [Tooltip("三维音效固定发声器池；必须绑定 当前节点子层级中与池容量匹配的不同节点上的 AudioSource，池满时新请求不播放。")]
         [SerializeField] private AudioSource[] sound3DSources = new AudioSource[0];
+
+        /// <summary>三维音效发声器池容量，设为 0 时关闭三维播放。</summary>
+        [Tooltip("三维音效发声器数量；设为 0 时仅播放二维音频。")]
+        [SerializeField, Min(0)] private int sound3DPoolSize = DefaultSpatialSourceCount;
+
+        /// <summary>控制运行时是否自动补齐所需的音频组件。</summary>
+        [Tooltip("启用时在运行时复用或创建缺失的音频组件；关闭时校验手动接线。")]
+        [SerializeField] private bool autoCreateMissingComponents = true;
+
+        /// <summary>控制是否由本组件管理跟随主相机的监听器。</summary>
+        [Tooltip("启用时由 AudioManager 管理跟随 MainCamera 的监听器；关闭时由项目自行管理。")]
+        [SerializeField] private bool manageAudioListener = true;
 
         /// <summary>三维音效保持满音量的最小距离，单位为 Unity 世界单位。</summary>
         [Tooltip("三维音效对数衰减的最小距离，单位为 Unity 世界单位；必须为有限正数且不大于最大距离，默认 5。")]
@@ -68,12 +80,12 @@ namespace Core.Audio
         /// <summary>记录音乐是否由本组件暂停，用于区分暂停与自然播放结束。</summary>
         private bool musicPaused;
 
-        /// <summary>获取当前已经由 StartScene 初始化的唯一音频组件。</summary>
-        /// <exception cref="InvalidOperationException">固定启动入口尚未提供有效 AudioResident 时抛出。</exception>
+        /// <summary>获取当前已初始化的唯一音频组件。</summary>
+        /// <exception cref="InvalidOperationException">没有已初始化且启用的 AudioManager 时抛出。</exception>
         public static AudioManager Instance => activeInstance != null && activeInstance.IsStarted
             ? activeInstance
             : throw new InvalidOperationException(
-                "AudioManager requires the initialized AudioResident under StartScene/Resident.");
+                "AudioManager is not initialized. Ensure an active AudioManager exists in the scene.");
 
         /// <summary>尝试获取当前已初始化且可用的唯一音频组件，供允许脱离固定启动场景运行的功能和测试安全跳过音频。</summary>
         /// <param name="instance">成功时返回当前唯一音频组件；失败时返回 <see langword="null"/>。</param>
@@ -93,7 +105,10 @@ namespace Core.Audio
         /// <summary>获取音效音量，范围为 0 到 1；不写入本地存储。</summary>
         public float SoundVolume { get; private set; } = 1f;
 
-        /// <summary>在组件加载时争取唯一实例并校验场景接线；不创建或常驻新的 GameObject。</summary>
+        /// <summary>获取当前可用的三维发声器池容量。</summary>
+        public int SpatialSourceCapacity => sound3DSources == null ? 0 : sound3DSources.Length;
+
+        /// <summary>在组件加载时争取唯一实例并初始化所需的音频组件。</summary>
         private void Awake()
         {
             EnsureInitialized();
@@ -121,7 +136,7 @@ namespace Core.Audio
         /// <exception cref="InvalidOperationException">AudioSource 或 AudioListener 场景接线无效时抛出。</exception>
         private void EnsureInitialized()
         {
-            if (initialized)
+            if (initialized || !isActiveAndEnabled)
             {
                 return;
             }
@@ -130,13 +145,23 @@ namespace Core.Audio
             {
                 DisableDuplicatePlaybackComponents();
                 enabled = false;
-                CoreLog.Warning(LogCategory.Resource,
-                    "[AudioManager] Duplicate AudioManager was disabled; StartScene must provide one AudioResident.",
+                CoreLog.Warning(LogCategory.Audio,
+                    "[AudioManager] Duplicate AudioManager was disabled. Keep only one active AudioManager.",
                     this);
                 return;
             }
 
+            if (autoCreateMissingComponents && sound3DPoolSize >= 0)
+            {
+                EnsureSceneComponents();
+            }
+
             ValidateSceneReferences();
+            if (sound3DPoolSize == 0)
+            {
+                sound3DSources = Array.Empty<AudioSource>();
+            }
+
             activeInstance = this;
             musicSource.playOnAwake = false;
             musicSource.spatialBlend = 0f;
@@ -149,14 +174,152 @@ namespace Core.Audio
             initialized = true;
         }
 
-        /// <summary>校验音乐源、二维源、固定三维源池和唯一监听器均符合 AudioResident 场景接线合同。</summary>
+        /// <summary>复用或创建当前配置所需的音频组件。</summary>
+        private void EnsureSceneComponents()
+        {
+            AudioSource[] rootSources = GetComponents<AudioSource>();
+            if (musicSource == null || musicSource.gameObject != gameObject)
+            {
+                musicSource = EnsureRootSource(musicSource, sound2DSource, rootSources);
+            }
+
+            sound2DSource = EnsureRootSource(sound2DSource, musicSource, rootSources);
+
+            if (manageAudioListener)
+            {
+                EnsureListener();
+            }
+
+            if (sound3DPoolSize > 0)
+            {
+                EnsureSpatialSources();
+            }
+        }
+
+        private AudioSource EnsureRootSource(AudioSource source, AudioSource reserved, AudioSource[] rootSources)
+        {
+            if (source != null && source.gameObject == gameObject && source != reserved)
+            {
+                return source;
+            }
+
+            foreach (AudioSource candidate in rootSources)
+            {
+                if (candidate != reserved)
+                {
+                    return candidate;
+                }
+            }
+
+            return gameObject.AddComponent<AudioSource>();
+        }
+
+        private void EnsureListener()
+        {
+            if (audioListener == null)
+            {
+                foreach (AudioListener candidate in GetComponentsInChildren<AudioListener>(true))
+                {
+                    if (candidate.transform != transform)
+                    {
+                        audioListener = candidate;
+                        break;
+                    }
+                }
+
+                if (audioListener == null)
+                {
+                    GameObject listenerNode = new GameObject("AudioListener");
+                    listenerNode.transform.SetParent(transform, false);
+                    audioListener = listenerNode.AddComponent<AudioListener>();
+                }
+            }
+
+            if (audioListener.transform.IsChildOf(transform) &&
+                audioListener.GetComponent<AutoAudioListenerFollower>() == null)
+            {
+                audioListener.gameObject.AddComponent<AutoAudioListenerFollower>();
+            }
+        }
+
+        private void EnsureSpatialSources()
+        {
+            var sources = new List<AudioSource>(sound3DPoolSize);
+            var usedNodes = new HashSet<Transform>();
+            if (sound3DSources != null)
+            {
+                foreach (AudioSource source in sound3DSources)
+                {
+                    if (sources.Count == sound3DPoolSize)
+                    {
+                        break;
+                    }
+
+                    if (IsChildSource(source) && usedNodes.Add(source.transform))
+                    {
+                        sources.Add(source);
+                    }
+                }
+            }
+
+            if (sources.Count < sound3DPoolSize)
+            {
+                Transform pool = transform.Find("Sound3DPool");
+                if (pool == null)
+                {
+                    pool = new GameObject("Sound3DPool").transform;
+                    pool.SetParent(transform, false);
+                }
+
+                foreach (AudioSource source in pool.GetComponentsInChildren<AudioSource>(true))
+                {
+                    if (sources.Count == sound3DPoolSize)
+                    {
+                        break;
+                    }
+
+                    if (usedNodes.Add(source.transform))
+                    {
+                        sources.Add(source);
+                    }
+                }
+
+                for (int index = 0; sources.Count < sound3DPoolSize; index++)
+                {
+                    string nodeName = $"Sound3D_{index:00}";
+                    Transform node = pool.Find(nodeName);
+                    if (node == null)
+                    {
+                        node = new GameObject(nodeName).transform;
+                        node.SetParent(pool, false);
+                    }
+
+                    if (usedNodes.Add(node))
+                    {
+                        sources.Add(node.gameObject.AddComponent<AudioSource>());
+                    }
+                }
+            }
+
+            sound3DSources = sources.ToArray();
+        }
+
+        private bool IsChildSource(AudioSource source) =>
+            source != null && source.transform != transform && source.transform.IsChildOf(transform);
+
+        /// <summary>校验当前配置要求的音频组件引用和三维发声参数。</summary>
         /// <exception cref="InvalidOperationException">任一引用缺失、重复、归属错误或三维距离配置无效时抛出。</exception>
         private void ValidateSceneReferences()
         {
-            if (musicSource == null || sound2DSource == null || audioListener == null)
+            if (sound3DPoolSize < 0)
+            {
+                throw new InvalidOperationException("AudioManager spatial pool size must be non-negative.");
+            }
+
+            if (musicSource == null || sound2DSource == null)
             {
                 throw new InvalidOperationException(
-                    "AudioManager requires Music/2D SFX AudioSource references and one AudioListener.");
+                    "AudioManager requires music and 2D sound AudioSource references.");
             }
 
             if (musicSource == sound2DSource)
@@ -168,25 +331,33 @@ namespace Core.Audio
             if (musicSource.gameObject != gameObject || sound2DSource.gameObject != gameObject)
             {
                 throw new InvalidOperationException(
-                    "AudioManager Music/2D SFX AudioSource components must be on the AudioResident node.");
+                    "AudioManager music and 2D sound AudioSources must be on the same GameObject as the manager.");
             }
 
-            if (!audioListener.transform.IsChildOf(transform))
+            if (manageAudioListener)
             {
-                throw new InvalidOperationException(
-                    "AudioManager AudioListener must be a child of the AudioResident node.");
+                if (audioListener == null || !audioListener.transform.IsChildOf(transform))
+                {
+                    throw new InvalidOperationException(
+                        "AudioManager requires an AudioListener in its hierarchy.");
+                }
+
+                if (audioListener.GetComponent<AutoAudioListenerFollower>() == null)
+                {
+                    throw new InvalidOperationException(
+                        "AudioManager AudioListener requires AutoAudioListenerFollower on the same GameObject.");
+                }
             }
 
-            if (audioListener.GetComponent<AutoAudioListenerFollower>() == null)
+            if (sound3DPoolSize == 0)
             {
-                throw new InvalidOperationException(
-                    "AudioManager AudioListener requires AutoAudioListenerFollower on the same node.");
+                return;
             }
 
-            if (sound3DSources == null || sound3DSources.Length != SpatialSourceCount)
+            if (sound3DSources == null || sound3DSources.Length != sound3DPoolSize)
             {
                 throw new InvalidOperationException(
-                    $"AudioManager requires exactly {SpatialSourceCount} spatial AudioSource components.");
+                    $"AudioManager requires exactly {sound3DPoolSize} spatial AudioSource components.");
             }
 
             if (!IsFinitePositive(sound3DMinDistance) ||
@@ -197,11 +368,10 @@ namespace Core.Audio
                     "AudioManager 3D distance range must be finite, positive and ordered Min <= Max.");
             }
 
-            for (int index = 0; index < sound3DSources.Length; index++)
+            for (int index = 0; index < SpatialSourceCapacity; index++)
             {
                 AudioSource source = sound3DSources[index];
-                if (source == null || source == musicSource || source == sound2DSource ||
-                    source.transform == transform || !source.transform.IsChildOf(transform))
+                if (!IsChildSource(source))
                 {
                     throw new InvalidOperationException(
                         $"AudioManager spatial AudioSource at index {index} is missing or outside its child pool.");
@@ -222,7 +392,7 @@ namespace Core.Audio
         /// <summary>把 AudioManager 的统一空间参数应用到全部固定三维发声器，并清除场景误配的播放状态。</summary>
         private void ConfigureSpatialSources()
         {
-            for (int index = 0; index < sound3DSources.Length; index++)
+            for (int index = 0; index < SpatialSourceCapacity; index++)
             {
                 AudioSource source = sound3DSources[index];
                 source.Stop();
@@ -256,7 +426,7 @@ namespace Core.Audio
 
             if (sound3DSources != null)
             {
-                for (int index = 0; index < sound3DSources.Length; index++)
+                for (int index = 0; index < SpatialSourceCapacity; index++)
                 {
                     AudioSource source = sound3DSources[index];
                     if (source != null)
@@ -267,7 +437,7 @@ namespace Core.Audio
                 }
             }
 
-            if (audioListener != null)
+            if (manageAudioListener && audioListener != null)
             {
                 audioListener.enabled = false;
             }
@@ -304,7 +474,7 @@ namespace Core.Audio
 
             if (sound3DSources != null)
             {
-                for (int index = 0; index < sound3DSources.Length; index++)
+                for (int index = 0; index < SpatialSourceCapacity; index++)
                 {
                     AudioSource source = sound3DSources[index];
                     if (source != null)
@@ -424,7 +594,7 @@ namespace Core.Audio
             Vector3 worldPosition,
             bool oncePerFrame = false)
         {
-            if (!IsStarted || !IsFinite(worldPosition))
+            if (SpatialSourceCapacity == 0 || !IsStarted || !IsFinite(worldPosition))
             {
                 return false;
             }
@@ -462,10 +632,10 @@ namespace Core.Audio
         }
 
         /// <summary>按固定数组顺序查找当前没有播放声音的三维发声器，不停止或复用仍在播放的池槽。</summary>
-        /// <returns>第一个空闲三维 AudioSource；16 个槽全部播放中时返回 <see langword="null"/>。</returns>
+        /// <returns>第一个空闲三维 AudioSource；池为空或没有空闲槽时返回 <see langword="null"/>。</returns>
         private AudioSource FindAvailableSpatialSource()
         {
-            for (int index = 0; index < sound3DSources.Length; index++)
+            for (int index = 0; index < SpatialSourceCapacity; index++)
             {
                 AudioSource source = sound3DSources[index];
                 if (!source.isPlaying)
@@ -534,7 +704,7 @@ namespace Core.Audio
 
             if (sound3DSources != null)
             {
-                for (int index = 0; index < sound3DSources.Length; index++)
+                for (int index = 0; index < SpatialSourceCapacity; index++)
                 {
                     AudioSource source = sound3DSources[index];
                     if (source != null)
@@ -612,9 +782,9 @@ namespace Core.Audio
             }
             catch (Exception exception)
             {
-                if (!cancellationToken.IsCancellationRequested && CoreLog.IsEnabled(LogCategory.Resource))
+                if (!cancellationToken.IsCancellationRequested && CoreLog.IsEnabled(LogCategory.Audio))
                 {
-                    CoreLog.Warning(LogCategory.Resource,
+                    CoreLog.Warning(LogCategory.Audio,
                         $"[AudioManager] AudioClip load failed: '{path}'. {exception.Message}");
                 }
 
