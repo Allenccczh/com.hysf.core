@@ -1,21 +1,21 @@
 [返回包首页](<../../README.md>)
 
-# Platform：平台登录与广告
+# Platform：平台登录、广告与侧边栏入口
 
 <a id="support"></a>
 
 ## 作用与边界
 
-平台模块统一微信小游戏、抖音小游戏、Windows 和普通 WebGL 的登录、激励广告与插屏调用。业务代码使用 **`Core.Platform`** 命名空间；自定义业务程序集引用 **`Core.Runtime`**。不要直接依赖具体渠道实现，它们是内部类型，并且只在对应 SDK 与子平台条件满足时编译。
+平台模块统一微信小游戏、抖音小游戏、Windows 和普通 WebGL 的登录、激励广告、插屏广告以及抖音侧边栏复访入口能力。业务代码使用 **`Core.Platform`** 命名空间；自定义业务程序集引用 **`Core.Runtime`**。不要直接依赖具体渠道实现，它们是内部类型，并且只在对应 SDK 与子平台条件满足时编译。
 
-本模块不实现游戏账号服务端，也不负责将平台登录码兑换为业务会话；不提供支付、分享或其他平台能力。编辑器使用 Windows 模拟行为，不会调用小游戏 SDK。
+本模块不实现游戏账号服务端，也不负责将平台登录码兑换为业务会话；不提供支付、分享或其他未列出的平台能力。编辑器使用 Windows 模拟行为，不会调用小游戏 SDK。
 
-| 运行目标 | `loginAsync()` | `showRewardAdAsync()` | `showInterstitialAdAsync()` |
-| --- | --- | --- | --- |
-| 编辑器、Windows | 抛出 `NotSupportedException` | 模拟成功，返回 `true` | 不支持，返回 `false` |
-| 普通 WebGL | 抛出 `NotSupportedException` | 模拟成功，返回 `true` | 不支持，返回 `false` |
-| 微信小游戏 | 返回官方 SDK 的临时登录码 | 完整观看为 `true`；提前关闭或失败为 `false` | **当前实现已禁用，返回 `false`** |
-| 抖音小游戏 | 返回官方 SDK 的临时登录码 | 完整观看为 `true`；提前关闭或失败为 `false` | 成功展示并关闭为 `true`，否则为 `false` |
+| 运行目标 | `loginAsync()` | `showRewardAdAsync()` | `showInterstitialAdAsync()` | 侧边栏入口（`checkSidebarAvailableAsync` / `navigateToSidebarAsync` / `isFromSidebar` / `onShow`） |
+| --- | --- | --- | --- | --- |
+| 编辑器、Windows | 抛出 `NotSupportedException` | 模拟成功，返回 `true` | 不支持，返回 `false` | 不支持，均返回 `false`；不触发 `onShow` |
+| 普通 WebGL | 抛出 `NotSupportedException` | 模拟成功，返回 `true` | 不支持，返回 `false` | 不支持，均返回 `false`；不触发 `onShow` |
+| 微信小游戏 | 返回官方 SDK 的临时登录码 | 完整观看为 `true`；提前关闭或失败为 `false` | **当前实现已禁用，返回 `false`** | 不支持，均返回 `false` |
+| 抖音小游戏 | 返回官方 SDK 的临时登录码 | 完整观看为 `true`；提前关闭或失败为 `false` | 成功展示并关闭为 `true`，否则为 `false` | 支持；冷启动采集与 `TTAppLifeCycle.OnShow` 自动刷新 |
 
 微信插屏禁用是当前实现限制，不是通过填写广告位或 Inspector 开关即可开启。其他运行平台，以及未选择微信/抖音子平台的 MiniGame 构建，不在本模块支持范围内。
 
@@ -83,6 +83,35 @@ string code = await PlatformManager.instance.loginAsync();
 bool completed = await PlatformManager.instance.showRewardAdAsync();
 ```
 
+### 抖音侧边栏复访接入示例
+
+```csharp
+using System.Threading.Tasks;
+using Core.Platform;
+
+// 1. 大厅初始化后，检测当前宿主是否支持侧边栏入口，决定是否显示侧边栏按钮。
+bool showSidebarEntry = await PlatformManager.instance.checkSidebarAvailableAsync();
+
+// 2. 打开侧边栏弹窗时，根据当前是否从侧边栏进入切换按钮状态（“领取奖励”或“去侧边栏”）。
+bool canClaimReward = PlatformManager.instance.isFromSidebar();
+
+// 3. 弹窗打开期间订阅 onShow，玩家点击“去侧边栏”并从侧边栏卡片复访切回时实时刷新状态。
+void handlePlatformShow(PlatformShowInfo info)
+{
+    if (info.IsFromSidebar)
+    {
+        // 切换按钮为可领奖状态
+    }
+}
+PlatformManager.instance.onShow += handlePlatformShow;
+
+// 4. 点击“去侧边栏”按钮时发起宿主跳转。
+bool navigated = await PlatformManager.instance.navigateToSidebarAsync();
+
+// 5. 弹窗关闭时记得退订事件。
+PlatformManager.instance.onShow -= handlePlatformShow;
+```
+
 ## Game ID 与 Build Profile
 
 Game ID 是业务马甲标识，不是渠道 AppID，也不是广告位 ID。
@@ -111,9 +140,15 @@ Game ID 必须为正整数；Profile 填 `0` 表示清除绑定、沿用未绑�
 | `PlatformManager.initializeAsync()` | 使用已注册/选择的配置初始化，兼容旧接入方式 |
 | `PlatformManager.instance` | 获取已创建的 `PlatformBase`；未创建时抛 `InvalidOperationException` |
 | `PlatformBase.Type` | 获取 `PlatformType`：`Windows`、`Web`、`Douyin`、`Wechat` |
+| `PlatformBase.EnterScene` | 获取最近一次冷启动或切回前台的入口场景码；无值时为空字符串 |
+| `PlatformBase.LastShowInfo` | 获取 `PlatformShowInfo`（含 `Scene`、`LaunchFrom`、`Location`、`IsFromSidebar`） |
+| `PlatformBase.onShow` | 切回前台并刷新入口信息后触发的 `Action<PlatformShowInfo>` 事件 |
 | `loginAsync()` | `Task<string>`，取得临时登录码；不支持或失败时抛异常 |
 | `showRewardAdAsync()` | `Task<bool>`，完整观看成功才为 `true` |
 | `showInterstitialAdAsync()` | `Task<bool>`，成功展示并关闭才为 `true`，受支持矩阵限制 |
+| `checkSidebarAvailableAsync()` | `Task<bool>`，检查宿主是否支持侧边栏入口；不支持渠道返回 `false` |
+| `navigateToSidebarAsync()` | `Task<bool>`，请求跳转到侧边栏入口场景；不支持或失败返回 `false` |
+| `isFromSidebar()` | `bool`，判断最近一次冷启动或回前台是否来自侧边栏（抖音匹配 `021001`/`021036`/`101001`/`101036` 或 `launchFrom == "homepage" && location == "sidebar_card"`） |
 | `new AppConfigItem(gameID, name, ...)` | 提供马甲信息和四个可选渠道广告位，公开属性只读 |
 | `AppConfig.getGameID()` / `getAppConfig()` | 取得当前马甲；尚未选择时抛异常 |
 | `AppConfig.register(item)` | 兼容注册入口；ID 必须为唯一正整数 |
