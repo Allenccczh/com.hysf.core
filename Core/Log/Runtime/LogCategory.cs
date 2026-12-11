@@ -28,6 +28,9 @@ namespace Core.Logging
         UI = 8,
 
         /// <summary>Core 平台初始化、登录和广告相关日志。</summary>
-        Platform = 9
+        Platform = 9,
+
+        /// <summary>音乐、音效和音频组件相关日志。</summary>
+        Audio = 10
     }
 }

@@ -1,16 +1,22 @@
 {
   "name": "com.hysf.core",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "displayName": "Hysf Core",
   "description": "Shared runtime modules for Hysf Unity projects.",
   "unity": "2022.3",
   "dependencies": {
     "com.unity.addressables": "1.22.3",
-    "com.unity.test-framework": "1.1.33",
     "com.unity.ugui": "1.0.0",
     "com.unity.modules.animation": "1.0.0",
     "com.unity.modules.audio": "1.0.0",
     "com.unity.modules.imgui": "1.0.0",
     "com.unity.modules.ui": "1.0.0"
-  }
+  },
+  "samples": [
+    {
+      "displayName": "Quick Start",
+      "description": "最小启动脚本 Bootstrap、默认 LogConfig 资产、UIRoot/AudioResident 预制体与示例界面。",
+      "path": "Samples~/QuickStart"
+    }
+  ]
 }

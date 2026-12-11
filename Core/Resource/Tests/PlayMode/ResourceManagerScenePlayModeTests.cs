@@ -1,6 +1,5 @@
 using System;
 using System.Collections;
-using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using Core.Logging;
@@ -38,7 +37,8 @@ namespace Core.Resources.Tests.PlayMode
             temporaryScene = default(Scene);
             rawAccess = new FakeRawResourceAccess();
             manager = ResourceManager.CreateForTesting(rawAccess);
-            logConfig = ScriptableObject.CreateInstance<LogConfig>();
+            logConfig = LogConfig.CreateRuntimeDefault();
+            logConfig.SetAlwaysLogErrors(false);
             CoreLog.Configure(logConfig);
         }
 
@@ -50,7 +50,7 @@ namespace Core.Resources.Tests.PlayMode
             Exception cleanupFailure = null;
             try
             {
-                SetResourceLogging(false);
+                logConfig.SetEnabled(LogCategory.Resource, false);
             }
             catch (Exception exception)
             {
@@ -136,7 +136,7 @@ namespace Core.Resources.Tests.PlayMode
                 Assert.That(SceneManager.SetActiveScene(originalActiveScene), Is.True);
             }
 
-            SetResourceLogging(true);
+            logConfig.SetEnabled(LogCategory.Resource, true);
             LogAssert.Expect(
                 LogType.Log,
                 $"[ResourceManager] SceneLoadRequested address='{address}' mode=Single " +
@@ -175,22 +175,11 @@ namespace Core.Resources.Tests.PlayMode
             }
 
             Assert.That(rawAccess.SceneReleaseCount, Is.EqualTo(1));
-            SetResourceLogging(false);
+            logConfig.SetEnabled(LogCategory.Resource, false);
             manager.Dispose();
             manager.Dispose();
             Assert.That(rawAccess.SceneReleaseCount, Is.EqualTo(1));
             LogAssert.NoUnexpectedReceived();
-        }
-
-        /// <summary>设置隔离日志配置中的资源分类开关。</summary>
-        /// <param name="enabled">是否允许当前用例输出资源分类日志。</param>
-        private void SetResourceLogging(bool enabled)
-        {
-            FieldInfo field = typeof(LogConfig).GetField(
-                "resourceEnabled",
-                BindingFlags.Instance | BindingFlags.NonPublic);
-            Assert.That(field, Is.Not.Null);
-            field.SetValue(logConfig, enabled);
         }
 
         /// <summary>仅保存清理阶段出现的首个异常，同时允许后续清理步骤继续执行。</summary>

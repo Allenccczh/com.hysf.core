@@ -6,13 +6,17 @@
 
 ## 场景接线
 
-1. 在业务启动场景创建一个启用的音频根对象（例如 `AudioResident`），挂载 `AudioManager`。如果要跨场景播放，由业务宿主管理该对象的常驻与销毁，避免目标场景重复提供 Manager。包不自带启动场景或自动创建常驻对象。
-2. 在 Manager 所在节点添加**两个不同的 AudioSource**，分别绑定 Inspector 的 Music Source、Sound 2D Source。前者播放音乐，后者通过 `PlayOneShot` 叠加二维音效。
-3. 创建 **16 个不同的子节点**，每个挂一个 AudioSource，全部绑定到 Sound 3D Sources。Manager 统一设置空间音效参数；最小／最大距离默认是 5／50 Unity 世界单位，须为有限正数且最小值不大于最大值。
-4. 在子节点添加 `AudioListener` 和 [AutoAudioListenerFollower](<Runtime/AutoAudioListenerFollower.cs>)，并将监听器绑定给 Manager。同一时刻只保留一个启用的监听器，移除或禁用普通相机上的重复监听器。将当前业务相机标记为 `MainCamera`，跟随组件将监听器同步到可用主相机。
-5. 把实际 AudioClip 标为 Addressable，设置所需地址并配置内容。业务应在场景组件就绪后，从 Unity 主线程调用播放接口；如需预先确认资源系统可用，可先按[资源文档](<../Resource/README.md>)初始化。
+通过 Hierarchy 的 **GameObject → Hysf Core → Audio Resident (2D Only)** 创建二维音频节点，或选择 **Audio Resident (2D + 3D)** 增加 16 个三维发声器。也可导入 [Quick Start](<../../Samples~/QuickStart/README.md>) 后拖入 `AudioResident.prefab`，示例预制体配置为二维模式。要跨场景播放，由业务宿主管理节点的常驻和销毁。
 
-即使项目只播放二维音效，当前组件也会校验上述引用和 16 个三维发声器。接线不合法会抛出异常；重复 Manager 会被禁用。`Instance` 不会修复接线或新建对象。
+| Inspector 配置 | 行为 |
+| --- | --- |
+| **Sound 3D Pool Size**（`sound3DPoolSize`） | 默认 16。设为 0 时仅使用二维音频，`PlaySound3D` 立即返回 `false`；正数指定最大三维同时播放数。 |
+| **Auto Create Missing Components**（`autoCreateMissingComponents`） | 默认开启，运行时优先复用组件，再补齐根节点的两个二维源、三维子节点以及受管理的监听器。关闭后须手动绑定引用，配置无效会抛出异常。 |
+| **Manage Audio Listener**（`manageAudioListener`） | 默认开启，由子节点上的 [AutoAudioListenerFollower](<Runtime/AutoAudioListenerFollower.cs>) 同步监听器到可用的 `MainCamera`。关闭时可继续使用场景已有的监听器。 |
+
+手动接线时，音乐源与二维音效源使用 Manager 同节点上的两个独立 `AudioSource`。三维池启用时，在不同子节点绑定与容量匹配的发声器，设置有限的正数距离且最小值不超过最大值，默认 5／50 Unity 世界单位。启用监听器管理时，场景中只保留一个生效的 `AudioListener`，并在监听器所在节点挂载跟随组件。
+
+播放前将音频标记为 Addressable 并配置地址和内容。从 Unity 主线程在 `AudioManager` 就绪后调用播放接口，可先按[资源文档](<../Resource/README.md>)初始化。重复的 `AudioManager` 会被禁用并通过 `LogCategory.Audio` 报告。
 
 ## 最小示例
 
@@ -52,10 +56,11 @@ public static class AudioExample
 | API | 行为 |
 | --- | --- |
 | `Instance` / `TryGetInstance(out audio)` / `IsStarted` | 获取或检查当前已启用并初始化的组件。 |
+| `SpatialSourceCapacity` | 已配置的三维发声器数量，二维模式为 0。 |
 | `PreloadClipAsync(address)` | 加载并缓存 Clip，不播放。 |
 | `PlayMusic(path, loop = true)` | 最新有效请求才可提交；相同 Clip 和循环设置已在播放或暂停时保留进度。 |
 | `PlaySound2D(path, oncePerFrame = false)` | 在二维源上叠加一次音效。 |
-| `PlaySound3D(path, worldPosition, oncePerFrame = false)` | 在有限的世界坐标播放一次；16 个发声器用满则返回 `false`，不截断已有声音。 |
+| `PlaySound3D(path, worldPosition, oncePerFrame = false)` | 在有限的世界坐标播放一次；池关闭或用满时返回 `false`，保留正在播放的声音。 |
 | `PauseMusic()` / `ResumeMusic()` / `StopMusic()` | 只影响音乐；暂停保留进度，停止还会使未完成的音乐请求失效。 |
 | `SetMusicVolume(volume)` / `SetSoundVolume(volume)` | 音量范围 `0..1`；可通过 `MusicVolume`、`SoundVolume` 读取，不自动持久化。 |
 
@@ -65,5 +70,5 @@ public static class AudioExample
 
 - Clip 按大小写敏感的地址共享缓存和资源占用。加载失败也会保留至本次启用周期结束；修复地址或资源后，重新启用组件可建立新一轮缓存。
 - 停用或销毁会停止播放、取消当前等待并归还句柄。组件停用期间不接受播放；业务全局关闭时，先停用音频，再关闭 ResourceManager。
-- 无声时依次检查：返回值 → Manager 是否启用且引用齐全 → 地址和内容构建 → 监听器及 `MainCamera` → 音量和三维距离。Resource 日志分类默认关闭，需要时显式打开。
+- 无声时依次检查：返回值 → Manager 是否启用且引用齐全 → 地址和内容构建 → 监听器及 `MainCamera` → 音量和三维距离。音频警告使用 `LogCategory.Audio`，资源加载细节可通过 `LogCategory.Resource` 查看。
 - 手工回归建议覆盖：音乐切换与暂停恢复、重复二维请求、三维池满、切场景后相机跟随，以及停用时是否有迟到播放。

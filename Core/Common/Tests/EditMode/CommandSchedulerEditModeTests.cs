@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using System.Text.RegularExpressions;
 using Core.Common.Commands;
 using Core.Common.Modules;
@@ -22,7 +21,8 @@ namespace Core.Common.Tests.EditMode
         public void SetUp()
         {
             ModuleManager.ResetForTesting();
-            logConfig = ScriptableObject.CreateInstance<LogConfig>();
+            logConfig = LogConfig.CreateRuntimeDefault();
+            logConfig.SetAlwaysLogErrors(false);
             CoreLog.Configure(logConfig);
         }
 
@@ -92,7 +92,7 @@ namespace Core.Common.Tests.EditMode
             Assert.That(scheduler.AddCommand(command), Is.False);
             Assert.That(command.State, Is.EqualTo(CommandState.Created));
 
-            SetCommandLogging(false);
+            logConfig.SetEnabled(LogCategory.Command, false);
             ModuleManager.Instance.Start();
             Assert.That(scheduler.AddCommand(command), Is.True);
             scheduler.Tick(0f);
@@ -488,18 +488,7 @@ namespace Core.Common.Tests.EditMode
         /// <summary>开启当前临时配置中的命令生命周期日志分类。</summary>
         private void EnableCommandLogging()
         {
-            SetCommandLogging(true);
-        }
-
-        /// <summary>设置当前临时配置中的命令生命周期日志分类。</summary>
-        /// <param name="enabled">命令分类是否允许实际写入 Unity Console。</param>
-        private void SetCommandLogging(bool enabled)
-        {
-            FieldInfo field = typeof(LogConfig).GetField(
-                "commandEnabled",
-                BindingFlags.Instance | BindingFlags.NonPublic);
-            Assert.That(field, Is.Not.Null);
-            field.SetValue(logConfig, enabled);
+            logConfig.SetEnabled(LogCategory.Command, true);
         }
 
         /// <summary>创建匹配测试命令 Started 日志及其诊断编号和完整类型名的正则表达式。</summary>

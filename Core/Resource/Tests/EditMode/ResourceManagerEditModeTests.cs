@@ -40,7 +40,8 @@ namespace Core.Resources.Tests.EditMode
         {
             rawAccess = new FakeRawResourceAccess();
             manager = ResourceManager.CreateForTesting(rawAccess);
-            logConfig = ScriptableObject.CreateInstance<LogConfig>();
+            logConfig = LogConfig.CreateRuntimeDefault();
+            logConfig.SetAlwaysLogErrors(false);
             createdScenes = new List<Scene>();
             CoreLog.Configure(logConfig);
         }
@@ -51,8 +52,8 @@ namespace Core.Resources.Tests.EditMode
         {
             try
             {
-                SetLogToggle("resourceEnabled", false);
-                SetLogToggle("poolEnabled", false);
+                logConfig.SetEnabled(LogCategory.Resource, false);
+                logConfig.SetEnabled(LogCategory.Pool, false);
                 manager.Dispose();
             }
             finally
@@ -489,7 +490,7 @@ namespace Core.Resources.Tests.EditMode
                 rawAccess.RegisterCompletedInitialization();
                 Scene scene = CreateTestScene("SceneLogged");
                 rawAccess.RegisterCompletedScene("scene/logged", scene);
-                SetLogToggle("resourceEnabled", true);
+                logConfig.SetEnabled(LogCategory.Resource, true);
                 LogAssert.Expect(
                     LogType.Log,
                     "[ResourceManager] SceneLoadRequested address='scene/logged' mode=Single " +
@@ -506,7 +507,7 @@ namespace Core.Resources.Tests.EditMode
                     $"scene='{scene.name}' mode=Single inFlight=false managedScenes=1.");
                 await manager.LoadSceneAsync("scene/logged");
 
-                SetLogToggle("resourceEnabled", false);
+                logConfig.SetEnabled(LogCategory.Resource, false);
                 LogAssert.NoUnexpectedReceived();
             });
         }
@@ -939,7 +940,7 @@ namespace Core.Resources.Tests.EditMode
         {
             return RunAsyncTest(async () =>
             {
-            SetLogToggle("resourceEnabled", true);
+            logConfig.SetEnabled(LogCategory.Resource, true);
 
             LogAssert.Expect(
                 LogType.Log,
@@ -999,7 +1000,7 @@ namespace Core.Resources.Tests.EditMode
         {
             return RunAsyncTest(async () =>
             {
-            SetLogToggle("resourceEnabled", true);
+            logConfig.SetEnabled(LogCategory.Resource, true);
             LogAssert.Expect(
                 LogType.Log,
                 "[ResourceManager] Request address='logged-failure' type='UnityEngine.Texture2D' " +
@@ -1026,7 +1027,7 @@ namespace Core.Resources.Tests.EditMode
         {
             return RunAsyncTest(async () =>
             {
-            SetLogToggle("poolEnabled", true);
+            logConfig.SetEnabled(LogCategory.Pool, true);
             rawAccess.RegisterCompleted("logged-pool", new GameObject("LoggedPoolPrefab"));
             LogAssert.Expect(
                 LogType.Log,
@@ -1083,7 +1084,7 @@ namespace Core.Resources.Tests.EditMode
                     1,
                     value => throw new InvalidOperationException("Expected acquire callback failure.")));
 
-            SetLogToggle("poolEnabled", true);
+            logConfig.SetEnabled(LogCategory.Pool, true);
             LogAssert.Expect(
                 LogType.Log,
                 "[Pool] Ready address='failed-acquire-pool' active=0 idle=0 total=0 " +
@@ -1095,7 +1096,7 @@ namespace Core.Resources.Tests.EditMode
                     @"active=0 idle=0 total=0 idleCapacity=1\."));
             await AssertTaskThrowsAsync<InvalidOperationException>(
                 manager.GetGameObjectAsync("failed-acquire-pool"));
-            SetLogToggle("poolEnabled", false);
+            logConfig.SetEnabled(LogCategory.Pool, false);
             manager.UnregisterGameObjectPool("failed-acquire-pool");
             LogAssert.NoUnexpectedReceived();
             });
@@ -1115,7 +1116,7 @@ namespace Core.Resources.Tests.EditMode
                     null,
                     value => throw new InvalidOperationException("Expected return callback failure.")));
 
-            SetLogToggle("poolEnabled", true);
+            logConfig.SetEnabled(LogCategory.Pool, true);
             LogAssert.Expect(
                 LogType.Log,
                 "[Pool] Ready address='failed-return-pool' active=0 idle=0 total=0 " +
@@ -1134,22 +1135,10 @@ namespace Core.Resources.Tests.EditMode
                     $@"InvalidOperationException: \[Pool\] ReturnFailed address='failed-return-pool' " +
                     $@"instanceId={instanceId} active=0 idle=1 total=1 idleCapacity=1\."));
             Assert.Throws<InvalidOperationException>(() => manager.Release(instanceObject));
-            SetLogToggle("poolEnabled", false);
+            logConfig.SetEnabled(LogCategory.Pool, false);
             manager.UnregisterGameObjectPool("failed-return-pool");
             LogAssert.NoUnexpectedReceived();
             });
-        }
-
-        /// <summary>设置当前测试日志配置中的指定私有分类开关。</summary>
-        /// <param name="fieldName">要设置的序列化字段名。</param>
-        /// <param name="enabled">要写入的启用状态。</param>
-        private void SetLogToggle(string fieldName, bool enabled)
-        {
-            FieldInfo field = typeof(LogConfig).GetField(
-                fieldName,
-                BindingFlags.Instance | BindingFlags.NonPublic);
-            Assert.That(field, Is.Not.Null, fieldName);
-            field.SetValue(logConfig, enabled);
         }
 
         /// <summary>把不阻塞主线程的异步测试任务转换为 Unity Test Runner 可执行的协程。</summary>

@@ -6,7 +6,7 @@ Hysf Core 是面向 Unity／团结引擎小游戏的基础运行库，以 Unity 
 
 ## 版本与安装
 
-- 当前包版本：**0.2.1**，版本及依赖以 [package.json](<package.json>) 为准。本次补丁补齐模块文档，不改变运行时 API 或依赖。
+- 当前包版本：**0.3.0**，版本及依赖以 [package.json](<package.json>) 为准。
 - 包清单声明的最低 Unity 版本：**2022.3**。
 - 开发验证工程使用**团结引擎 1.10.1**（`2022.3.62t13`）。历史记录中 `v0.1.0` 已完成该编辑器下的编译和测试，此记录不代表后续版本或所有渠道均已全面验证。
 - 查阅文档时切换到项目锁定的版本标签或提交；升级时查阅目标版本，不将默认分支说明直接套用到旧版本。
@@ -14,10 +14,16 @@ Hysf Core 是面向 Unity／团结引擎小游戏的基础运行库，以 Unity 
 在编辑器中打开 **Window → Package Manager → + → Add package from git URL...**，输入固定版本地址：
 
 ```text
-https://github.com/Allenccczh/com.hysf.core.git#v0.2.1
+https://github.com/Allenccczh/com.hysf.core.git#v0.3.0
 ```
 
 安装后在 **In Project** 列表中找到 **Hysf Core**。将使用方项目的 UPM 依赖声明和锁定文件一并纳入版本控制，不直接跟随开发分支。
+
+## 快速开始（推荐）
+
+在 Package Manager 的 **Hysf Core → Samples** 中导入 **Quick Start**。将 `UIRoot.prefab` 与 `AudioResident.prefab` 拖入空场景，在空对象上添加 `CoreQuickStartBootstrap` 后按 Play。可将 `DefaultLogConfig.asset` 指定给启动脚本，留空时会创建默认配置。完整步骤见 [Quick Start](<Samples~/QuickStart/README.md>)。
+
+也可通过 Hierarchy 的 **GameObject → Hysf Core** 菜单创建 **UI Root**、**Audio Resident (2D Only / 2D + 3D)** 或 **FPS HUD**。
 
 ## 在业务脚本中引用
 
@@ -39,24 +45,24 @@ https://github.com/Allenccczh/com.hysf.core.git#v0.2.1
 | Addressables 资源、Prefab 实例、场景和资源托管池 | Resource | [资源与场景管理](<Core/Resource/README.md>) |
 | 已持有 Prefab 的独立实例复用 | Pool | [对象池](<Core/Pool/README.md>) |
 | 加载步骤加权统计、加载进度 | Load | [加载进度](<Core/Load/README.md>) |
-| 背景音乐、二维／三维音效和监听器 | Audio | [音频](<Core/Audio/README.md>) |
+| 背景音乐、二维／三维音效与可选监听器 | Audio | [音频](<Core/Audio/README.md>) |
 | 资源 UI、场景 UI、界面栈与安全区 | UI | [UI 管理](<Core/UI/README.md>) |
-| 日志输出、分类开关和异常 | Log | [日志](<Core/Log/README.md>) |
+| 分类日志、自定义标签和错误保护 | Log | [日志](<Core/Log/README.md>) |
 | 帧率及最近最长帧间隔显示 | Fps | [帧率显示](<Core/Fps/README.md>) |
 | Game ID 配置、渠道初始化、登录和广告 | Platform | [平台接入与能力矩阵](<Core/Platform/README.md>) |
 
 ## 接入前必读
 
-本包**没有统一的一键初始化脚本，也不会自动搭建业务场景**。只接入所需能力，并遵循对应模块的接入方式：
+按业务场景所需的能力选择以下接入步骤。
 
-1. **先配置日志**：创建 LogConfig，由业务启动入口显式调用 `CoreLog.Configure`，早于其他模块输出日志。漏配会有错误诊断，见[日志配置](<Core/Log/README.md>)。
+1. **先配置日志**：创建 LogConfig，由业务启动入口显式调用 `CoreLog.Configure`，早于其他模块输出日志。漏配时首次输出会附带一次 Warning，见[日志配置](<Core/Log/README.md>)。
 2. **需要命令时接入帧循环**：先访问所需模块的 `Instance` 完成登记，再启动 ModuleManager，并由业务宿主驱动 `Tick` 和 `Stop`，见[模块生命周期](<Core/Common/README.md#modules>)。普通工具或场景组件不因此自动纳入管理。
 3. **需要资源时配置 Addressables**：由使用方创建 Settings、分配资源／场景地址，并准备对应构建内容；取得的资源句柄和实例必须对称归还，见[资源管理](<Core/Resource/README.md>)。
-4. **需要 UI 或音频时搭建场景**：分别按 [UI](<Core/UI/README.md>) 与[音频](<Core/Audio/README.md>)说明配置组件、层级和 Inspector 引用；不能只调用 `Instance` 就期待自动创建。
+4. **需要 UI 或音频时搭建场景**：使用上面的菜单或示例预制体，并按 [UI](<Core/UI/README.md>) 和[音频](<Core/Audio/README.md>)说明调整场景；音频组件默认在运行时补齐内部引用。
 5. **需要小游戏能力时配置渠道 SDK**：在主线程初始化并等待完成；渠道支持和模拟行为以[平台矩阵](<Core/Platform/README.md#support>)为准，尤其微信插屏当前不支持。
 
 ## 升级、开发与发布
 
 - **0.2.0 有配置 API 不兼容调整**：原 `PlatformSettings` 及相关初始化方式已移除；升级步骤、序列化迁移边界和兼容入口见 [0.2.0 平台迁移说明](<Core/Platform/README.md#migration-020>)。
 - 开发接入、源码测试、小游戏验证工程操作以及 `main` → `upm` 发布流程见[开发与发布说明](<Documentation~/Development.md>)。
-- UPM 发布规则保留随该版本提交的文档和[平台配置模板](<Core/Platform/Examples/AppConfigBootstrapExample.cs>)，不包含开发工程的测试场景、宿主 SDK 或各模块 Tests。现有标签不会随文档更新而变化；无法访问远端时，可查阅已安装版本随包提供的文档与公共源码，不用其他版本的示例猜测 API。
+- UPM 发布规则保留随该版本提交的文档、Quick Start 示例和[平台配置模板](<Core/Platform/Examples/AppConfigBootstrapExample.cs>)，不包含开发工程的测试场景、宿主 SDK 或各模块 Tests。现有标签不会随文档更新而变化；无法访问远端时，可查阅已安装版本随包提供的文档与公共源码，不用其他版本的示例猜测 API。

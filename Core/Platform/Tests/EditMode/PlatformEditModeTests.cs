@@ -1,7 +1,6 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Reflection;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
@@ -66,7 +65,7 @@ namespace Core.Platform.Tests.EditMode
         public void setUp()
         {
             PlatformManager.reset();
-            m_logConfig = ScriptableObject.CreateInstance<LogConfig>();
+            m_logConfig = LogConfig.CreateRuntimeDefault();
             CoreLog.Configure(m_logConfig);
             m_messages.Clear();
             Application.logMessageReceived += captureLog;
@@ -621,8 +620,8 @@ namespace Core.Platform.Tests.EditMode
         [Test]
         public void platformToggleFiltersAllPlatformLogs()
         {
-            typeof(LogConfig).GetField("platformEnabled", BindingFlags.Instance | BindingFlags.NonPublic)
-                .SetValue(m_logConfig, false);
+            m_logConfig.SetEnabled(LogCategory.Platform, false);
+            m_logConfig.SetAlwaysLogErrors(false);
             var platform = new TestPlatform(PlatformType.Wechat);
             platform.ready.SetResult(true);
             platform.ad.SetResult(true);

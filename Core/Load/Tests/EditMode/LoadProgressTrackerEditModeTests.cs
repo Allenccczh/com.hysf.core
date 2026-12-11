@@ -20,7 +20,8 @@ namespace Core.Loading.Tests.EditMode
         public void SetUp()
         {
             ModuleManager.ResetForTesting();
-            logConfig = ScriptableObject.CreateInstance<LogConfig>();
+            logConfig = LogConfig.CreateRuntimeDefault();
+            logConfig.SetAlwaysLogErrors(false);
             CoreLog.Configure(logConfig);
             LoadProgressTracker.Instance.Reset();
         }
@@ -90,7 +91,7 @@ namespace Core.Loading.Tests.EditMode
         [Test]
         public void SuccessfulCommands_LogEachProgressIncreaseWhenEnabled()
         {
-            SetLoadLogging(true);
+            logConfig.SetEnabled(LogCategory.Load, true);
             ImmediateLoadCommand first = new ImmediateLoadCommand(1f);
             DelayedLoadCommand second = new DelayedLoadCommand(1f, 2);
             CommandScheduler scheduler = StartScheduler(first, second);
@@ -111,7 +112,7 @@ namespace Core.Loading.Tests.EditMode
         [Test]
         public void FailedAndCanceledCommands_DoNotLogProgressIncrease()
         {
-            SetLoadLogging(true);
+            logConfig.SetEnabled(LogCategory.Load, true);
             FailingLoadCommand failedCommand = new FailingLoadCommand();
             CommandScheduler failedScheduler = StartScheduler(failedCommand);
             failedScheduler.Tick(0f);
@@ -242,17 +243,6 @@ namespace Core.Loading.Tests.EditMode
                 scheduler.AddCommand(command);
             }
             return scheduler;
-        }
-
-        /// <summary>设置当前测试日志配置中的加载分类开关。</summary>
-        /// <param name="enabled">加载进度日志是否允许输出。</param>
-        private void SetLoadLogging(bool enabled)
-        {
-            FieldInfo field = typeof(LogConfig).GetField(
-                "loadEnabled",
-                BindingFlags.Instance | BindingFlags.NonPublic);
-            Assert.That(field, Is.Not.Null);
-            field.SetValue(logConfig, enabled);
         }
 
         /// <summary>提供首次 Tick 即成功的测试加载命令。</summary>

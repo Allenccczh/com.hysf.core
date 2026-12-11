@@ -35,7 +35,8 @@ namespace Core.Resources.Tests.EditMode
         public void SetUp()
         {
             MarkAddressablesForReinitialization();
-            logConfig = ScriptableObject.CreateInstance<LogConfig>();
+            logConfig = LogConfig.CreateRuntimeDefault();
+            logConfig.SetAlwaysLogErrors(false);
             CoreLog.Configure(logConfig);
         }
 
@@ -43,7 +44,7 @@ namespace Core.Resources.Tests.EditMode
         [TearDown]
         public void TearDown()
         {
-            SetResourceLogging(false);
+            logConfig.SetEnabled(LogCategory.Resource, false);
             MarkAddressablesForReinitialization();
             CoreLog.Configure(null);
             Object.DestroyImmediate(logConfig);
@@ -55,7 +56,7 @@ namespace Core.Resources.Tests.EditMode
         {
             return RunAsyncTest(async () =>
             {
-                SetResourceLogging(true);
+                logConfig.SetEnabled(LogCategory.Resource, true);
                 LogAssert.Expect(LogType.Log, "[ResourceLoader] InitializeStarted.");
                 LogAssert.Expect(
                     LogType.Log,
@@ -81,7 +82,7 @@ namespace Core.Resources.Tests.EditMode
                 using (ResourceLoaderLocationScope scope =
                        new ResourceLoaderLocationScope(address, provider))
                 {
-                    SetResourceLogging(true);
+                    logConfig.SetEnabled(LogCategory.Resource, true);
                     LogAssert.Expect(
                         LogType.Log,
                         $"[ResourceLoader] LoadStarted address='{address}' " +
@@ -130,7 +131,7 @@ namespace Core.Resources.Tests.EditMode
                     using (ResourceLoaderLocationScope scope =
                            new ResourceLoaderLocationScope(address, provider))
                     {
-                        SetResourceLogging(true);
+                        logConfig.SetEnabled(LogCategory.Resource, true);
                         LogAssert.Expect(
                             LogType.Log,
                             $"[ResourceLoader] LoadStarted address='{address}' " +
@@ -166,7 +167,7 @@ namespace Core.Resources.Tests.EditMode
                 UnityEngine.ResourceManagement.ResourceManager.ExceptionHandler = (handle, exception) => { };
                 try
                 {
-                    SetResourceLogging(true);
+                    logConfig.SetEnabled(LogCategory.Resource, true);
                     LogAssert.Expect(
                         LogType.Log,
                         $"[ResourceLoader] SceneLoadStarted address='{address}' mode=Single.");
@@ -213,17 +214,6 @@ namespace Core.Resources.Tests.EditMode
                     Addressables.Release(operation);
                 }
             }
-        }
-
-        /// <summary>设置当前测试日志配置中的资源分类开关。</summary>
-        /// <param name="enabled">资源日志是否允许输出。</param>
-        private void SetResourceLogging(bool enabled)
-        {
-            FieldInfo field = typeof(LogConfig).GetField(
-                "resourceEnabled",
-                BindingFlags.Instance | BindingFlags.NonPublic);
-            Assert.That(field, Is.Not.Null);
-            field.SetValue(logConfig, enabled);
         }
 
         /// <summary>标记静态 Addressables 在下次主线程访问时重建，避免 EditMode 测试污染无 Domain Reload 的 Play Mode。</summary>
