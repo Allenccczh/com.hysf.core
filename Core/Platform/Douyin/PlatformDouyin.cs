@@ -1,6 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
+using Core.Logging;
 using TTSDK;
+using TTSDK.UNBridgeLib.LitJson;
 using UnityEngine;
 using UnityEngine.Scripting;
 
@@ -8,17 +11,19 @@ using UnityEngine.Scripting;
 
 namespace Core.Platform
 {
-    /// <summary>通过抖音官方 C# SDK 提供登录与广告能力。</summary>
+    /// <summary>通过抖音官方 C# SDK 提供登录、广告与侧边栏入口能力。</summary>
     internal sealed class PlatformDouyin : PlatformBase
     {
         private const double AD_LOAD_TIMEOUT_SECONDS = 12;
         private const double AD_CLOSE_TIMEOUT_SECONDS = 90;
+        private const string SIDEBAR_SCENE_VALUE = "sidebar";
 
         private readonly string m_rewardId;
         private readonly string m_interstitialId;
         private TTRewardedVideoAd m_rewardAd;
         private AdPlayback m_preparedReward;
         private AdPlayback m_preparedInterstitial;
+        private bool m_lifeCycleSubscribed;
 
         /// <summary>从游戏配置取得抖音的广告位。</summary>
         private PlatformDouyin(AppConfigItem config) : base(PlatformType.Douyin)
@@ -31,7 +36,7 @@ namespace Core.Platform
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterAssembliesLoaded)]
         private static void register() => PlatformManager.register(PlatformType.Douyin, config => new PlatformDouyin(config));
 
-        /// <summary>等待抖音 SDK 初始化后准备激励和插屏广告。</summary>
+        /// <summary>等待抖音 SDK 初始化后采集启动场景、监听切回前台并准备激励和插屏广告。</summary>
         protected override async Task initializeSdkAsync()
         {
             var result = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -41,8 +46,115 @@ namespace Core.Platform
                 else result.TrySetException(new InvalidOperationException($"抖音 SDK 初始化失败。错误码 {code}。"));
             });
             await result.Task;
+            captureInitialLaunchScene();
+            subscribeAppLifeCycle();
             m_preparedReward = new AdPlayback(Type, REWARD_AD).prepare(prepareRewardAd);
             m_preparedInterstitial = new AdPlayback(Type, INTERSTITIAL_AD).prepare(prepareInterstitialAd);
+        }
+
+        /// <summary>查询当前抖音宿主是否支持跳转到侧边栏入口场景。</summary>
+        protected override Task<bool> checkSidebarAvailableCoreAsync()
+        {
+            var result = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            TT.CheckScene(
+                TTSideBar.SceneEnum.SideBar,
+                isExist => result.TrySetResult(isExist),
+                () => result.TrySetResult(false),
+                (errCode, errMsg) =>
+                {
+                    CoreLog.Warning(LogCategory.Platform, $"{logPrefix} 检查侧边栏入口失败。错误码 {errCode}。{errMsg}");
+                    result.TrySetResult(false);
+                });
+            return result.Task;
+        }
+
+        /// <summary>调用抖音官方接口跳转到侧边栏入口场景。</summary>
+        protected override Task<bool> navigateToSidebarCoreAsync()
+        {
+            var result = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var data = new JsonData
+            {
+                ["scene"] = SIDEBAR_SCENE_VALUE
+            };
+            TT.NavigateToScene(
+                data,
+                () => result.TrySetResult(true),
+                () => result.TrySetResult(false),
+                (errCode, errMsg) =>
+                {
+                    CoreLog.Warning(LogCategory.Platform, $"{logPrefix} 跳转侧边栏失败。错误码 {errCode}。{errMsg}");
+                    result.TrySetResult(false);
+                });
+            return result.Task;
+        }
+
+        /// <summary>依据抖音场景码及启动来源字段判定是否从侧边栏进入。</summary>
+        protected override bool isFromSidebarCore(string scene, string launchFrom, string location) =>
+            DouyinSidebarRules.isSidebarEntry(scene, launchFrom, location);
+
+        /// <summary>读取冷启动参数及宿主来源字段并写入初始入口状态。</summary>
+        private void captureInitialLaunchScene()
+        {
+            string scene = string.Empty;
+            try
+            {
+                scene = TT.GetLaunchOptionsSync()?.Scene ?? string.Empty;
+            }
+            catch (Exception error)
+            {
+                CoreLog.Warning(LogCategory.Platform, $"{logPrefix} 读取冷启动参数失败。{error}");
+            }
+
+            string launchFrom = string.Empty;
+            string location = string.Empty;
+            try
+            {
+                JsonData appInfo = TT.GetAppInfoSync();
+                if (appInfo != null && appInfo.IsObject)
+                {
+                    launchFrom = appInfo.OptGetString("launchFrom", string.Empty);
+                    location = appInfo.OptGetString("location", string.Empty);
+                }
+            }
+            catch (Exception error)
+            {
+                CoreLog.Warning(LogCategory.Platform, $"{logPrefix} 读取宿主应用信息失败。{error}");
+            }
+
+            updateLaunchScene(scene, launchFrom, location);
+        }
+
+        /// <summary>注册一次抖音切回前台回调，用于刷新侧边栏复访场景。</summary>
+        private void subscribeAppLifeCycle()
+        {
+            if (m_lifeCycleSubscribed)
+            {
+                return;
+            }
+
+            try
+            {
+                TTAppLifeCycle lifeCycle = TT.GetAppLifeCycle();
+                if (lifeCycle == null)
+                {
+                    CoreLog.Warning(LogCategory.Platform, $"{logPrefix} 无法获取生命周期管理器，未注册切回前台监听。");
+                    return;
+                }
+
+                lifeCycle.OnShow += handleAppShow;
+                m_lifeCycleSubscribed = true;
+            }
+            catch (Exception error)
+            {
+                CoreLog.Warning(LogCategory.Platform, $"{logPrefix} 注册切回前台监听失败。{error}");
+            }
+        }
+
+        /// <summary>响应抖音切回前台回调，更新入口场景并通知业务层。</summary>
+        private void handleAppShow(Dictionary<string, object> param)
+        {
+            DouyinSidebarRules.extractShowFields(param, out string scene, out string launchFrom, out string location);
+            notifyShow(scene, launchFrom, location);
         }
 
         /// <summary>按用户主动发起的登录请求取得抖音登录码。</summary>

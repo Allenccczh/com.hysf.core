@@ -2,7 +2,8 @@
     "name": "Core.Platform.Douyin",
     "rootNamespace": "Core.Platform",
     "references": [
-        "Core.Runtime"
+        "Core.Runtime",
+        "TTLitJson"
     ],
     "overrideReferences": true,
     "precompiledReferences": [

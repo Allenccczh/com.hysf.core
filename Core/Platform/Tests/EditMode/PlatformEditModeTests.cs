@@ -25,9 +25,14 @@ namespace Core.Platform.Tests.EditMode
             public int initializeCalls;
             public int loginCalls;
             public int adCalls;
+            public int checkSidebarCalls;
+            public int navigateSidebarCalls;
             public string loginError;
             public Func<Task<bool>> rewardPlayback;
             public Func<Task<bool>> interstitial;
+            public Func<Task<bool>> checkSidebar;
+            public Func<Task<bool>> navigateSidebar;
+            public bool useDouyinSidebarRules;
 
             /// <summary>模拟指定渠道。</summary>
             public TestPlatform(PlatformType type) : base(type) { }
@@ -58,6 +63,34 @@ namespace Core.Platform.Tests.EditMode
             /// <summary>由测试提供插屏广告的异步行为。</summary>
             protected override Task<bool> showInterstitialAdCoreAsync() =>
                 interstitial?.Invoke() ?? base.showInterstitialAdCoreAsync();
+
+            /// <summary>由测试提供侧边栏可用性查询行为。</summary>
+            protected override Task<bool> checkSidebarAvailableCoreAsync()
+            {
+                checkSidebarCalls++;
+                return checkSidebar?.Invoke() ?? base.checkSidebarAvailableCoreAsync();
+            }
+
+            /// <summary>由测试提供侧边栏跳转行为。</summary>
+            protected override Task<bool> navigateToSidebarCoreAsync()
+            {
+                navigateSidebarCalls++;
+                return navigateSidebar?.Invoke() ?? base.navigateToSidebarCoreAsync();
+            }
+
+            /// <summary>按需启用抖音侧边栏判定规则。</summary>
+            protected override bool isFromSidebarCore(string scene, string launchFrom, string location) =>
+                useDouyinSidebarRules
+                    ? DouyinSidebarRules.isSidebarEntry(scene, launchFrom, location)
+                    : base.isFromSidebarCore(scene, launchFrom, location);
+
+            /// <summary>模拟冷启动阶段采集场景信息。</summary>
+            public void simulateLaunch(string scene, string launchFrom = null, string location = null) =>
+                updateLaunchScene(scene, launchFrom, location);
+
+            /// <summary>模拟从后台切回前台并刷新场景信息。</summary>
+            public void simulateShow(string scene, string launchFrom = null, string location = null) =>
+                notifyShow(scene, launchFrom, location);
         }
 
         /// <summary>为单个测试会话配置并捕获平台日志。</summary>
@@ -98,6 +131,10 @@ namespace Core.Platform.Tests.EditMode
             Assert.That(PlatformManager.instance.GetType(), Is.EqualTo(expected));
             Assert.That(PlatformManager.instance.showRewardAdAsync().GetAwaiter().GetResult(), Is.True);
             Assert.That(PlatformManager.instance.showInterstitialAdAsync().GetAwaiter().GetResult(), Is.False);
+            Assert.That(PlatformManager.instance.checkSidebarAvailableAsync().GetAwaiter().GetResult(), Is.False);
+            Assert.That(PlatformManager.instance.navigateToSidebarAsync().GetAwaiter().GetResult(), Is.False);
+            Assert.That(PlatformManager.instance.isFromSidebar(), Is.False);
+            Assert.That(PlatformManager.instance.EnterScene, Is.EqualTo(string.Empty));
             Assert.Throws<NotSupportedException>(() => PlatformManager.instance.loginAsync().GetAwaiter().GetResult());
         }
 
@@ -628,9 +665,139 @@ namespace Core.Platform.Tests.EditMode
 
             Assert.That(platform.loginAsync().GetAwaiter().GetResult(), Is.EqualTo("test-code"));
             Assert.That(platform.showRewardAdAsync().GetAwaiter().GetResult(), Is.True);
+            Assert.That(platform.checkSidebarAvailableAsync().GetAwaiter().GetResult(), Is.False);
+            Assert.That(platform.navigateToSidebarAsync().GetAwaiter().GetResult(), Is.False);
+            platform.simulateLaunch("021036");
+            platform.simulateShow("021036", "homepage", "sidebar_card");
             new AdPlayback(PlatformType.Wechat, "插屏广告").play(request => request.closeInterstitial());
             new AdPlayback(PlatformType.Wechat, "插屏广告").play(_ => throw new InvalidOperationException("SDK 调用失败"));
             Assert.That(m_messages, Is.Empty);
+        }
+
+        /// <summary>侧边栏查询与跳转会等待初始化完成，并在异常或初始化失败时安全降级为 false。</summary>
+        [UnityTest]
+        public IEnumerator sidebarCallsWaitForInitializationAndDegradeSafely()
+        {
+            var platform = new TestPlatform(PlatformType.Douyin)
+            {
+                checkSidebar = () => Task.FromResult(true),
+                navigateSidebar = () => Task.FromResult(true)
+            };
+
+            Task<bool> available = platform.checkSidebarAvailableAsync();
+            Task<bool> navigated = platform.navigateToSidebarAsync();
+            Assert.That(platform.checkSidebarCalls, Is.Zero);
+            Assert.That(platform.navigateSidebarCalls, Is.Zero);
+
+            platform.ready.SetResult(true);
+            for (int frame = 0; frame < 60 && (!available.IsCompleted || !navigated.IsCompleted); frame++)
+                yield return null;
+
+            Assert.That(available.GetAwaiter().GetResult(), Is.True);
+            Assert.That(navigated.GetAwaiter().GetResult(), Is.True);
+            Assert.That(platform.checkSidebarCalls, Is.EqualTo(1));
+            Assert.That(platform.navigateSidebarCalls, Is.EqualTo(1));
+
+            platform.checkSidebar = () => Task.FromException<bool>(new InvalidOperationException("CheckScene 异常"));
+            platform.navigateSidebar = () => throw new InvalidOperationException("Navigate 异常");
+            Assert.That(platform.checkSidebarAvailableAsync().GetAwaiter().GetResult(), Is.False);
+            Assert.That(platform.navigateToSidebarAsync().GetAwaiter().GetResult(), Is.False);
+
+            var failedInitPlatform = new TestPlatform(PlatformType.Douyin);
+            failedInitPlatform.ready.SetException(new InvalidOperationException("SDK 初始化失败"));
+            LogAssert.Expect(LogType.Warning, new Regex("SDK 初始化失败"));
+            Assert.That(failedInitPlatform.checkSidebarAvailableAsync().GetAwaiter().GetResult(), Is.False);
+            Assert.That(failedInitPlatform.navigateToSidebarAsync().GetAwaiter().GetResult(), Is.False);
+            Assert.That(failedInitPlatform.checkSidebarCalls, Is.Zero);
+            Assert.That(failedInitPlatform.navigateSidebarCalls, Is.Zero);
+        }
+
+        /// <summary>冷启动只记录状态不触发 onShow；回前台整体刷新状态并隔离单个监听者异常。</summary>
+        [Test]
+        public void launchAndOnShowRefreshSidebarStateAndIsolateListenerErrors()
+        {
+            var platform = new TestPlatform(PlatformType.Douyin) { useDouyinSidebarRules = true };
+            var received = new List<PlatformShowInfo>();
+            platform.onShow += info => received.Add(info);
+
+            platform.simulateLaunch("021036");
+            Assert.That(platform.EnterScene, Is.EqualTo("021036"));
+            Assert.That(platform.isFromSidebar(), Is.True);
+            Assert.That(platform.LastShowInfo.IsFromSidebar, Is.True);
+            Assert.That(received, Is.Empty);
+
+            platform.simulateShow("021002");
+            Assert.That(platform.EnterScene, Is.EqualTo("021002"));
+            Assert.That(platform.isFromSidebar(), Is.False);
+            Assert.That(received, Has.Count.EqualTo(1));
+            Assert.That(received[0].Scene, Is.EqualTo("021002"));
+            Assert.That(received[0].IsFromSidebar, Is.False);
+
+            bool secondListenerCalled = false;
+            platform.onShow += _ => throw new InvalidOperationException("业务回调异常");
+            platform.onShow += info => secondListenerCalled = info.IsFromSidebar;
+
+            LogAssert.Expect(LogType.Error, new Regex("处理切回前台事件失败。System.InvalidOperationException: 业务回调异常"));
+            platform.simulateShow("999999", "homepage", "sidebar_card");
+
+            Assert.That(platform.EnterScene, Is.EqualTo("999999"));
+            Assert.That(platform.LastShowInfo.LaunchFrom, Is.EqualTo("homepage"));
+            Assert.That(platform.LastShowInfo.Location, Is.EqualTo("sidebar_card"));
+            Assert.That(platform.isFromSidebar(), Is.True);
+            Assert.That(secondListenerCalled, Is.True);
+            Assert.That(received, Has.Count.EqualTo(2));
+            Assert.That(received[1].IsFromSidebar, Is.True);
+        }
+
+        /// <summary>验证抖音侧边栏场景码集合与官方 launchFrom/location 双条件并集规则。</summary>
+        [TestCase("021001", null, null, true)]
+        [TestCase("021036", null, null, true)]
+        [TestCase("101001", null, null, true)]
+        [TestCase("101036", null, null, true)]
+        [TestCase(" 021036 ", "", "", true)]
+        [TestCase("021002", "homepage", "sidebar_card", true)]
+        [TestCase("", "homepage", "sidebar_card", true)]
+        [TestCase("021002", "homepage", "other_card", false)]
+        [TestCase("021002", "other", "sidebar_card", false)]
+        [TestCase("021002", null, null, false)]
+        [TestCase("", "", "", false)]
+        [TestCase(null, null, null, false)]
+        public void douyinSidebarRulesEvaluateKnownScenesAndOfficialLaunchLocation(
+            string scene, string launchFrom, string location, bool expected)
+        {
+            Assert.That(DouyinSidebarRules.isSidebarEntry(scene, launchFrom, location), Is.EqualTo(expected));
+        }
+
+        /// <summary>验证 TTSDK OnShow 字典提取逻辑兼容缺失键、下划线回退及非字符串值。</summary>
+        [Test]
+        public void douyinSidebarExtractShowFieldsHandlesMissingAndMixedValues()
+        {
+            DouyinSidebarRules.extractShowFields(null, out string scene, out string launchFrom, out string location);
+            Assert.That(scene, Is.EqualTo(string.Empty));
+            Assert.That(launchFrom, Is.EqualTo(string.Empty));
+            Assert.That(location, Is.EqualTo(string.Empty));
+
+            var standard = new Dictionary<string, object>
+            {
+                ["scene"] = "021036",
+                ["launchFrom"] = "homepage",
+                ["location"] = "sidebar_card"
+            };
+            DouyinSidebarRules.extractShowFields(standard, out scene, out launchFrom, out location);
+            Assert.That(scene, Is.EqualTo("021036"));
+            Assert.That(launchFrom, Is.EqualTo("homepage"));
+            Assert.That(location, Is.EqualTo("sidebar_card"));
+
+            var fallback = new Dictionary<string, object>
+            {
+                ["scene"] = 21036,
+                ["launch_from"] = "homepage",
+                ["location"] = null
+            };
+            DouyinSidebarRules.extractShowFields(fallback, out scene, out launchFrom, out location);
+            Assert.That(scene, Is.EqualTo("21036"));
+            Assert.That(launchFrom, Is.EqualTo("homepage"));
+            Assert.That(location, Is.EqualTo(string.Empty));
         }
     }
 }
