@@ -181,6 +181,24 @@ namespace Core.Platform.Tests.EditMode
             Assert.DoesNotThrow(() => AppConfig.register(second));
         }
 
+        /// <summary>平台初始化按 Game ID 选取完整配置地址，留空不影响启动。</summary>
+        [TestCase(1, "https://example.com/main.json?channel=wx")]
+        [TestCase(2, "https://example.com/variant.json")]
+        [TestCase(3, "")]
+        public void selectsOptionalConfigUrl(int gameID, string expected)
+        {
+            AppConfig.register(new AppConfigItem(1, "主包", configUrl: "https://example.com/main.json?channel=wx"));
+            AppConfig.register(new AppConfigItem(2, "马甲包", configUrl: "https://example.com/variant.json"));
+            AppConfig.register(new AppConfigItem(3, "无远程配置"));
+            AppConfig.setCurrentGameID(gameID);
+            PlatformManager.initializeAsync().GetAwaiter().GetResult();
+
+            var selected = AppConfig.getAppConfig();
+            Assert.That(selected.configUrl, Is.EqualTo(expected));
+            var reloaded = JsonUtility.FromJson<AppConfigItem>(JsonUtility.ToJson(selected));
+            Assert.That(reloaded.configUrl, Is.EqualTo(expected));
+        }
+
         /// <summary>每个渠道从选中的马甲读取自己的激励和插屏广告位。</summary>
         [TestCase(PlatformType.Wechat, 1, "wx-a", "wx-interstitial-a")]
         [TestCase(PlatformType.Wechat, 2, "wx-b", "wx-interstitial-b")]
@@ -190,9 +208,9 @@ namespace Core.Platform.Tests.EditMode
             string rewardId, string interstitialId)
         {
             AppConfig.register(new AppConfigItem(1, "主包",
-                "wx-a", "wx-interstitial-a", "tt-a", "tt-interstitial-a"));
+                "wx-a", "wx-interstitial-a", "tt-a", "tt-interstitial-a", configUrl: "https://example.com/1.json"));
             AppConfig.register(new AppConfigItem(2, "马甲包",
-                "wx-b", "wx-interstitial-b", "tt-b", "tt-interstitial-b"));
+                "wx-b", "wx-interstitial-b", "tt-b", "tt-interstitial-b", configUrl: "https://example.com/2.json"));
             var platform = new TestPlatform(type);
             PlatformManager.register(type, config =>
             {
@@ -205,6 +223,7 @@ namespace Core.Platform.Tests.EditMode
 
             Task initialization = PlatformManager.initializeFromAppConfigAsync(type, gameID);
             Assert.That(AppConfig.getGameID(), Is.EqualTo(gameID));
+            Assert.That(AppConfig.getAppConfig().configUrl, Is.EqualTo($"https://example.com/{gameID}.json"));
             Assert.That(PlatformManager.instance, Is.SameAs(platform));
             Assert.That(PlatformManager.initializeFromAppConfigAsync(type, gameID), Is.SameAs(initialization));
             Assert.That(platform.initializeCalls, Is.EqualTo(1));
@@ -231,6 +250,7 @@ namespace Core.Platform.Tests.EditMode
             AppConfigItem config = JsonUtility.FromJson<AppConfigItem>(serialized);
             AppConfigItem reloaded = JsonUtility.FromJson<AppConfigItem>(JsonUtility.ToJson(config));
 
+            Assert.That(reloaded.configUrl, Is.Empty);
             Assert.That(reloaded.wechatRewardedAdUnitId, Is.EqualTo("wx-new"));
             Assert.That(reloaded.wechatInterstitialAdUnitId, Is.EqualTo("wx-interstitial"));
             Assert.That(reloaded.douyinRewardedAdUnitId, Is.EqualTo("tt-reward"));

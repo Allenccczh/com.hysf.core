@@ -49,6 +49,14 @@ namespace Core.Logging
         [Tooltip("是否允许音乐、音效和音频组件输出日志。")]
         [SerializeField] private bool audioEnabled = true;
 
+        /// <summary>控制网络请求和重试日志。</summary>
+        [Tooltip("是否允许网络请求和重试输出日志。")]
+        [SerializeField] private bool netEnabled = true;
+
+        /// <summary>控制远程配置下载与解析日志。</summary>
+        [Tooltip("是否允许远程配置下载与解析输出日志。")]
+        [SerializeField] private bool configEnabled = true;
+
         /// <summary>控制自定义标签日志是否允许输出。</summary>
         [Tooltip("是否允许使用自定义标签输出日志。")]
         [SerializeField] private bool customTagEnabled = true;
@@ -93,6 +101,10 @@ namespace Core.Logging
                     return platformEnabled;
                 case LogCategory.Audio:
                     return audioEnabled;
+                case LogCategory.Net:
+                    return netEnabled;
+                case LogCategory.Config:
+                    return configEnabled;
                 default:
                     return false;
             }
@@ -133,6 +145,12 @@ namespace Core.Logging
                     break;
                 case LogCategory.Audio:
                     audioEnabled = enabled;
+                    break;
+                case LogCategory.Net:
+                    netEnabled = enabled;
+                    break;
+                case LogCategory.Config:
+                    configEnabled = enabled;
                     break;
                 default:
                     throw new ArgumentOutOfRangeException(nameof(category), category, null);

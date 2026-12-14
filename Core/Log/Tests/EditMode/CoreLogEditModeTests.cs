@@ -26,7 +26,9 @@ namespace Core.Logging.Tests.EditMode
             LogCategory.Command,
             LogCategory.UI,
             LogCategory.Platform,
-            LogCategory.Audio
+            LogCategory.Audio,
+            LogCategory.Net,
+            LogCategory.Config
         };
 
         /// <summary>保存当前测试创建并注入统一日志入口的临时配置。</summary>
@@ -68,6 +70,8 @@ namespace Core.Logging.Tests.EditMode
             AssertSerializedToggle("uiEnabled");
             AssertSerializedToggle("platformEnabled");
             AssertSerializedToggle("audioEnabled");
+            AssertSerializedToggle("netEnabled");
+            AssertSerializedToggle("configEnabled");
             AssertSerializedToggle("customTagEnabled");
             AssertSerializedToggle("alwaysLogErrors");
         }
@@ -80,6 +84,8 @@ namespace Core.Logging.Tests.EditMode
         [TestCase(LogCategory.UI)]
         [TestCase(LogCategory.Platform)]
         [TestCase(LogCategory.Audio)]
+        [TestCase(LogCategory.Net)]
+        [TestCase(LogCategory.Config)]
         public void ConfigDefaults_EnableLowFrequencyCategories(LogCategory category)
         {
             Assert.That(config.IsEnabled(category), Is.True);
@@ -98,12 +104,12 @@ namespace Core.Logging.Tests.EditMode
             Assert.That(CoreLog.IsEnabled(category), Is.False);
         }
 
-        /// <summary>验证追加 Audio 分类并保留其他分类的序列化整数值。</summary>
+        /// <summary>验证追加 Config 分类并保留其他分类的序列化整数值。</summary>
         [Test]
         public void CategoryValues_AppendAudioWithoutRenumberingExistingCategories()
         {
-            Assert.That(AllCategories, Has.Length.EqualTo(10));
-            Assert.That(Enum.GetValues(typeof(LogCategory)), Has.Length.EqualTo(10));
+            Assert.That(AllCategories, Has.Length.EqualTo(12));
+            Assert.That(Enum.GetValues(typeof(LogCategory)), Has.Length.EqualTo(12));
             Assert.That((int)LogCategory.Stage, Is.EqualTo(0));
             Assert.That(Enum.IsDefined(typeof(LogCategory), 1), Is.False);
             Assert.That((int)LogCategory.Login, Is.EqualTo(2));
@@ -115,6 +121,8 @@ namespace Core.Logging.Tests.EditMode
             Assert.That((int)LogCategory.UI, Is.EqualTo(8));
             Assert.That((int)LogCategory.Platform, Is.EqualTo(9));
             Assert.That((int)LogCategory.Audio, Is.EqualTo(10));
+            Assert.That((int)LogCategory.Net, Is.EqualTo(11));
+            Assert.That((int)LogCategory.Config, Is.EqualTo(12));
         }
 
         /// <summary>验证每个序列化开关只控制与其对应的功能分类。</summary>
@@ -129,6 +137,8 @@ namespace Core.Logging.Tests.EditMode
         [TestCase(LogCategory.UI)]
         [TestCase(LogCategory.Platform)]
         [TestCase(LogCategory.Audio)]
+        [TestCase(LogCategory.Net)]
+        [TestCase(LogCategory.Config)]
         public void ConfigToggle_DisablesOnlyMappedCategory(LogCategory category)
         {
             foreach (LogCategory candidate in AllCategories)

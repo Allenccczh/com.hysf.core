@@ -8,7 +8,7 @@
 // public static class AppConfigBootstrapExample
 // {
 //     private const int MAIN_GAME_ID = 1001;
-//     private const int VARIANT_GAME_ID = 1002;
+//     private const string CONFIG_URL = ""; // 项目共用的完整配置地址，不使用时留空。
 //
 //     /// <summary>解析当前 Game ID 对应的配置，返回平台初始化任务。</summary>
 //     public static Task initializeAsync()
@@ -25,12 +25,14 @@
 //     /// <summary>只创建命中的配置，同一 ID 的微信和抖音广告位放在同一个分支。</summary>
 //     private static AppConfigItem resolveAppConfig(int gameID) => gameID switch
 //     {
-//         MAIN_GAME_ID => new AppConfigItem(MAIN_GAME_ID, "主包",
+//         MAIN_GAME_ID => new AppConfigItem(gameID, "主包",
+//             configUrl: CONFIG_URL,
 //             wechatRewardedAdUnitId: "主包微信激励广告位 ID",
 //             wechatInterstitialAdUnitId: "主包微信插屏广告位 ID",
 //             douyinRewardedAdUnitId: "主包抖音激励广告位 ID",
 //             douyinInterstitialAdUnitId: "主包抖音插屏广告位 ID"),
-//         VARIANT_GAME_ID => new AppConfigItem(VARIANT_GAME_ID, "马甲包",
+//         1002 => new AppConfigItem(gameID, "马甲包",
+//             configUrl: CONFIG_URL,
 //             wechatRewardedAdUnitId: "马甲包微信激励广告位 ID",
 //             wechatInterstitialAdUnitId: "马甲包微信插屏广告位 ID",
 //             douyinRewardedAdUnitId: "马甲包抖音激励广告位 ID",

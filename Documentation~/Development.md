@@ -66,10 +66,14 @@ HysfCoreDev_Unity/
 
 在开发验证工程中执行，而不是在包目录中执行：
 
+测试登录从 `AppConfig.getAppConfig().configUrl` 读取当前 Game ID 的地址。地址留空时只提示“请先配置远程配置地址”。每次点击都重新执行 `ConfigCommand`。编辑器、Windows 和 Web 使用配置里的 `serverUrl` 与测试组件上的调试账号执行 `LoginCommand`，平台编号为 `-1`。小游戏在这两步之间执行 `PortalLoginCommand`。连续登录两次，确认返回相同的 `playerID`。
+
+在 Console 中检查 **Config Enabled**、**Login Enabled** 和 **Net Enabled** 对应的步骤日志。配置、Portal 和游戏服的失败原因分别由对应步骤报告，参见[三阶段接入](Login.md)。
+
 1. 打开 `Assets/Scenes/PlatformSdkTest.unity`，该场景已加入工程构建场景列表。保留场景中绑定的两个 Text、三个 Button 和日志配置；仅挂测试脚本不等于完成场景接线。
-2. 在 `Assets/PlatformTests/PlatformSdkTest.cs` 的 `resolveAppConfig()` 中按 Game ID 配置各渠道广告位。编辑器、Windows 和普通 WebGL 的预览 ID 使用 `5386`；它不是业务项目必须使用的 ID。
+2. 在开发工程导入的 `Quick Start/Scripts/QuickStartAppConfigs.cs` 顶部填写项目共用的 `CONFIG_URL`，在 `Resolve` 中按 Game ID 配置各渠道广告位。编辑器、Windows 和普通 WebGL 使用 Bootstrap 的 **Preview Game Id**。发布模板中的地址留空，避免将开发测试地址带给接入项目。
 3. 在 **File → Build Settings → MiniGame** 激活目标渠道，在目标 Build Profile 的 Inspector 填写小游戏 AppID、导出目录及与解析分支匹配的 **Game ID**。只勾选本次目标 Profile，再执行原生 **Build**；构建扩展将绑定的 Game ID 写入包内资源。
-4. 在渠道开发者工具或真机中核对显示的 Game ID 和平台，分别操作**测试登录**、**测试激励广告**和**测试插屏广告**。登录界面仅报告是否取得临时凭证，不展示凭证内容。
+4. 在渠道开发者工具或真机中核对显示的 Game ID 和平台，分别操作**测试登录**、**测试激励广告**和**测试插屏广告**。登录成功后核对游戏服返回的玩家编号。
 5. 激励视频分别验证完整观看和提前关闭；广告结果以[渠道矩阵](<../Core/Platform/README.md#support>)为准。微信插屏当前返回 `false`，不能把这个结果当作测试场景接线故障；桌面和普通 WebGL 的激励成功只是模拟。
 6. 抖音插屏首次展示及相邻展示受宿主频率限制，拒绝时核对 SDK 错误码，不通过重复高频调用绕过限制。[抖音插屏接口](https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/api/c-api/ads/interstitial-ad)。
 

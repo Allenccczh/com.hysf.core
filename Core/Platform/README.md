@@ -42,6 +42,7 @@ using Core.Platform;
 public static class GamePlatformBootstrap
 {
     private const int PREVIEW_GAME_ID = 1001;
+    private const string CONFIG_URL = ""; // 主包和马甲包共用的远程配置地址。
 
     // 在 Unity 主线程调用；包内有 Game ID 时，备用 ID 不会覆盖它。
     public static Task initializeAsync()
@@ -56,12 +57,14 @@ public static class GamePlatformBootstrap
     {
         return gameID switch
         {
-            1001 => new AppConfigItem(1001, "主包",
+            PREVIEW_GAME_ID => new AppConfigItem(gameID, "主包",
+                configUrl: CONFIG_URL,
                 wechatRewardedAdUnitId: "替换为微信激励广告位",
                 wechatInterstitialAdUnitId: "替换为微信插屏广告位",
                 douyinRewardedAdUnitId: "替换为抖音激励广告位",
                 douyinInterstitialAdUnitId: "替换为抖音插屏广告位"),
-            1002 => new AppConfigItem(1002, "马甲包",
+            1002 => new AppConfigItem(gameID, "马甲包",
+                configUrl: CONFIG_URL,
                 wechatRewardedAdUnitId: "替换为马甲微信激励广告位",
                 douyinRewardedAdUnitId: "替换为马甲抖音激励广告位"),
             _ => null
@@ -149,7 +152,8 @@ Game ID 必须为正整数；Profile 填 `0` 表示清除绑定、沿用未绑�
 | `checkSidebarAvailableAsync()` | `Task<bool>`，检查宿主是否支持侧边栏入口；不支持渠道返回 `false` |
 | `navigateToSidebarAsync()` | `Task<bool>`，请求跳转到侧边栏入口场景；不支持或失败返回 `false` |
 | `isFromSidebar()` | `bool`，判断最近一次冷启动或回前台是否来自侧边栏（抖音匹配 `021001`/`021036`/`101001`/`101036` 或 `launchFrom == "homepage" && location == "sidebar_card"`） |
-| `new AppConfigItem(gameID, name, ...)` | 提供马甲信息和四个可选渠道广告位，公开属性只读 |
+| `new AppConfigItem(gameID, name, ...)` | 提供马甲信息、四个可选渠道广告位和可选的完整 `configUrl`。地址参数追加在构造函数末尾，默认空字符串，公开属性只读 |
+| `AppConfig.getAppConfig().configUrl` | 取得当前 Game ID 的配置文件地址。由业务决定是否[下载配置或登录](../../Documentation~/Login.md) |
 | `AppConfig.getGameID()` / `getAppConfig()` | 取得当前马甲；尚未选择时抛异常 |
 | `AppConfig.register(item)` | 兼容注册入口；ID 必须为唯一正整数 |
 | `AppConfig.setCurrentGameID(gameID)` | 从已注册配置中选择本次马甲；平台绑定后不能切换 |

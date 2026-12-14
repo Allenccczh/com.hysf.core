@@ -31,6 +31,12 @@ namespace Core.Logging
         Platform = 9,
 
         /// <summary>音乐、音效和音频组件相关日志。</summary>
-        Audio = 10
+        Audio = 10,
+
+        /// <summary>网络请求、重试与短连接日志。</summary>
+        Net = 11,
+
+        /// <summary>远程配置下载与解析。</summary>
+        Config = 12
     }
 }

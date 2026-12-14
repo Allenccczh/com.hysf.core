@@ -21,6 +21,7 @@ namespace Core.Platform
 
         [SerializeField] private int m_gameID;
         [SerializeField] private string m_name;
+        [SerializeField] private string m_configUrl;
         [SerializeField] private string m_wechatRewardedAdUnitId;
         [SerializeField] private string m_wechatInterstitialAdUnitId;
         [SerializeField] private string m_douyinRewardedAdUnitId;
@@ -30,18 +31,21 @@ namespace Core.Platform
 
         public int gameID => m_gameID;
         public string name => m_name;
+        /// <summary>当前 Game ID 对应的完整远程配置地址，未配置时返回空字符串。</summary>
+        public string configUrl => m_configUrl ?? string.Empty;
         public string wechatRewardedAdUnitId => m_wechatRewardedAdUnitId;
         public string wechatInterstitialAdUnitId => m_wechatInterstitialAdUnitId;
         public string douyinRewardedAdUnitId => m_douyinRewardedAdUnitId;
         public string douyinInterstitialAdUnitId => m_douyinInterstitialAdUnitId;
 
-        /// <summary>创建指定马甲并为它设置两个渠道的广告位。</summary>
+        /// <summary>创建指定马甲并设置可选的渠道广告位和远程配置地址。</summary>
         public AppConfigItem(int gameID, string name, string wechatRewardedAdUnitId = null,
             string wechatInterstitialAdUnitId = null, string douyinRewardedAdUnitId = null,
-            string douyinInterstitialAdUnitId = null)
+            string douyinInterstitialAdUnitId = null, string configUrl = "")
         {
             m_gameID = gameID;
             m_name = name;
+            m_configUrl = configUrl;
             m_wechatRewardedAdUnitId = wechatRewardedAdUnitId;
             m_wechatInterstitialAdUnitId = wechatInterstitialAdUnitId;
             m_douyinRewardedAdUnitId = douyinRewardedAdUnitId;
