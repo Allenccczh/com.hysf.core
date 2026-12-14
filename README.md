@@ -19,7 +19,7 @@ https://github.com/Allenccczh/com.hysf.core.git#v0.5.0
 
 安装后在 **In Project** 列表中找到 **Hysf Core**。将使用方项目的 UPM 依赖声明和锁定文件一并纳入版本控制，不直接跟随开发分支。
 
-**0.5.0 接入说明**　本版新增 [HTTP 和游戏服短连接](<Documentation~/Net.md>)，支持按需组合[远程配置、Portal 身份兑换和游戏服登录](<Documentation~/Login.md>)。已有项目可继续使用原平台初始化方式。需要远程配置时，在项目的 `QuickStartAppConfigs.cs` 中设置共用的 `CONFIG_URL` 并传给 `AppConfigItem` 的可选参数 `configUrl`。初始化平台不会自动下载配置或登录。
+**0.5.0 接入说明**　本版新增 [HTTP 和游戏服短连接](Core/Net/README.md)，支持按需组合[远程配置](Core/Config/README.md)与[平台身份兑换和游戏服登录](Core/Login/README.md)。已有项目可继续使用原平台初始化方式。需要远程配置时，在项目的 `QuickStartAppConfigs.cs` 中设置共用的 `CONFIG_URL` 并传给 `AppConfigItem` 的可选参数 `configUrl`。初始化平台不会自动下载配置或登录。
 
 ## 快速开始（推荐）
 
@@ -51,8 +51,9 @@ https://github.com/Allenccczh/com.hysf.core.git#v0.5.0
 | 资源 UI、场景 UI、界面栈与安全区 | UI | [UI 管理](<Core/UI/README.md>) |
 | 分类日志、自定义标签和错误保护 | Log | [日志](<Core/Log/README.md>) |
 | 帧率及最近最长帧间隔显示 | Fps | [帧率显示](<Core/Fps/README.md>) |
-| HTTP 文本、JSON 与游戏服短连接 | Net | [请求与业务码处理](<Documentation~/Net.md>) |
-| 独立下载配置、获取平台身份、登录游戏服 | Config / Login | [三阶段接入与迁移](<Documentation~/Login.md>) |
+| HTTP 文本、JSON 与游戏服短连接 | Net | [请求与业务码处理](Core/Net/README.md) |
+| 下载远程配置、按渠道选择服务地址 | Config | [配置字段与加载方式](Core/Config/README.md) |
+| 获取平台身份、登录游戏服、组合加载命令 | Login | [登录接入与迁移](Core/Login/README.md) |
 | Game ID 配置、渠道初始化、登录、广告和抖音侧边栏入口 | Platform | [平台接入与能力矩阵](<Core/Platform/README.md>) |
 
 ## 接入前必读

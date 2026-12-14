@@ -68,7 +68,7 @@ HysfCoreDev_Unity/
 
 测试登录从 `AppConfig.getAppConfig().configUrl` 读取当前 Game ID 的地址。地址留空时只提示“请先配置远程配置地址”。每次点击都重新执行 `ConfigCommand`。编辑器、Windows 和 Web 使用配置里的 `serverUrl` 与测试组件上的调试账号执行 `LoginCommand`，平台编号为 `-1`。小游戏在这两步之间执行 `PortalLoginCommand`。连续登录两次，确认返回相同的 `playerID`。
 
-在 Console 中检查 **Config Enabled**、**Login Enabled** 和 **Net Enabled** 对应的步骤日志。配置、Portal 和游戏服的失败原因分别由对应步骤报告，参见[三阶段接入](Login.md)。
+在 Console 中检查 **Config Enabled**、**Login Enabled** 和 **Net Enabled** 对应的步骤日志。按失败阶段查阅[配置字段](../Core/Config/README.md)、[登录流程](../Core/Login/README.md#command-flow)或[网络与业务错误](../Core/Net/README.md)。
 
 1. 打开 `Assets/Scenes/PlatformSdkTest.unity`，该场景已加入工程构建场景列表。保留场景中绑定的两个 Text、三个 Button 和日志配置；仅挂测试脚本不等于完成场景接线。
 2. 在开发工程导入的 `Quick Start/Scripts/QuickStartAppConfigs.cs` 顶部填写项目共用的 `CONFIG_URL`，在 `Resolve` 中按 Game ID 配置各渠道广告位。编辑器、Windows 和普通 WebGL 使用 Bootstrap 的 **Preview Game Id**。发布模板中的地址留空，避免将开发测试地址带给接入项目。
@@ -86,7 +86,7 @@ HysfCoreDev_Unity/
 1. 在 `main` 更新[包版本](<../package.json>)与[根 README 安装地址](<../README.md#版本与安装>)，同步相关模块说明和迁移说明。版本标签、包版本和安装示例保持一致。
 2. 从选定的 `main` 提交生成 `git archive` 快照；[.gitattributes](<../.gitattributes>)会排除各模块 Tests 和对应元数据。不要手动删改开发分支的测试来制作发布包。
 3. 用快照替换 `upm` 分支包文件并提交。替换前确认操作的绝对路径和分支，保留仓库元数据；核对最终文件树，不夹带开发工程资产或宿主 SDK。
-4. 核对根导航、10 个模块说明、开发说明、配置模板、`Samples~/QuickStart` 和必要 `.meta` 均保留；使用文档不得依赖被排除的 Tests 或工程外路径。
+4. 核对根导航、各模块的 `Core/<模块名>/README.md`、开发说明、配置模板、`Samples~/QuickStart` 和必要的 `.meta` 均保留。检查发布快照中的相对链接，确保使用文档不依赖被排除的 Tests 或工程外路径。
 5. 在空白 Unity／团结引擎工程中从该发布提交安装，确认依赖解析及编译、生产包清单无 `com.unity.test-framework`，并通过 Package Manager 导入 Quick Start，确认脚本编译及预制体引用有效。平台能力另外按目标渠道验证。
 6. 为 `upm` 的发布提交创建与包版本一致的 `v<版本号>` 标签，一同推送 `main`、`upm` 和标签。不为每个版本另建发布分支，也不移动已经发布的版本标签。
 
