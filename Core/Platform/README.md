@@ -153,7 +153,7 @@ Game ID 必须为正整数；Profile 填 `0` 表示清除绑定、沿用未绑�
 | `navigateToSidebarAsync()` | `Task<bool>`，请求跳转到侧边栏入口场景；不支持或失败返回 `false` |
 | `isFromSidebar()` | `bool`，判断最近一次冷启动或回前台是否来自侧边栏（抖音匹配 `021001`/`021036`/`101001`/`101036` 或 `launchFrom == "homepage" && location == "sidebar_card"`） |
 | `new AppConfigItem(gameID, name, ...)` | 提供马甲信息、四个可选渠道广告位和可选的完整 `configUrl`。地址参数追加在构造函数末尾，默认空字符串，公开属性只读 |
-| `AppConfig.getAppConfig().configUrl` | 取得当前 Game ID 的配置文件地址。由业务决定是否[下载配置或登录](../../Documentation~/Login.md) |
+| `AppConfig.getAppConfig().configUrl` | 取得当前 Game ID 的配置文件地址。由业务决定是否[下载配置](../Config/README.md)或[登录](../Login/README.md) |
 | `AppConfig.getGameID()` / `getAppConfig()` | 取得当前马甲；尚未选择时抛异常 |
 | `AppConfig.register(item)` | 兼容注册入口；ID 必须为唯一正整数 |
 | `AppConfig.setCurrentGameID(gameID)` | 从已注册配置中选择本次马甲；平台绑定后不能切换 |
