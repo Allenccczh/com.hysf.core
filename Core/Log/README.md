@@ -47,6 +47,8 @@ public sealed class CoreLoggingBootstrap : MonoBehaviour
 | `UI` | 是 | 界面管理 |
 | `Platform` | 是 | 平台选择、渠道登录与广告 |
 | `Audio`（`10`） | 是 | 音频组件、音乐与音效 |
+| `Net`（`11`） | 是 | HTTP 传输、重试与游戏服短连接 |
+| `Config`（`12`） | 是 | 远程配置加载与解析 |
 | `Resource` | 否 | 资源加载与所有权 |
 | `Pool` | 否 | 对象池 |
 | `Load` | 否 | 加载流程 |
