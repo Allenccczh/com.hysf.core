@@ -6,7 +6,7 @@ Hysf Core 是面向 Unity／团结引擎小游戏的基础运行库，以 Unity 
 
 ## 版本与安装
 
-- 当前包版本为 **0.5.0**，版本及依赖以 [package.json](<package.json>) 为准。
+- 当前包版本为 **0.5.1**，版本及依赖以 [package.json](<package.json>) 为准。
 - 包清单声明最低 Unity 版本：**2022.3**。
 - 开发验证工程使用**团结引擎 1.10.1**（`2022.3.62t13`）。历史记录中 `v0.1.0` 已完成该编辑器下的编译和测试，此记录不代表后续版本或所有渠道均已全面验证。
 - 查阅文档时切换到项目锁定的版本标签或提交；升级时查阅目标版本，不将默认分支说明直接套用到旧版本。
@@ -14,12 +14,14 @@ Hysf Core 是面向 Unity／团结引擎小游戏的基础运行库，以 Unity 
 在编辑器中打开 **Window → Package Manager → + → Add package from git URL...**，输入固定版本地址：
 
 ```text
-https://github.com/Allenccczh/com.hysf.core.git#v0.5.0
+https://github.com/Allenccczh/com.hysf.core.git#v0.5.1
 ```
 
 安装后在 **In Project** 列表中找到 **Hysf Core**。将使用方项目的 UPM 依赖声明和锁定文件一并纳入版本控制，不直接跟随开发分支。
 
-**0.5.0 接入说明**　本版新增 [HTTP 和游戏服短连接](Core/Net/README.md)，支持按需组合[远程配置](Core/Config/README.md)与[平台身份兑换和游戏服登录](Core/Login/README.md)。已有项目可继续使用原平台初始化方式。需要远程配置时，在项目的 `QuickStartAppConfigs.cs` 中设置共用的 `CONFIG_URL` 并传给 `AppConfigItem` 的可选参数 `configUrl`。初始化平台不会自动下载配置或登录。
+**0.5.1 文档更新**　[网络请求](Core/Net/README.md)、[远程配置](Core/Config/README.md)和[平台身份兑换与游戏服登录](Core/Login/README.md)现分别在各模块的 README 中说明。从 0.5.0 升级无需修改业务代码，运行时和依赖保持不变。
+
+需要远程配置时，在项目的 `QuickStartAppConfigs.cs` 中设置共用的 `CONFIG_URL` 并传给 `AppConfigItem` 的可选参数 `configUrl`。初始化平台不会自动下载配置或登录。
 
 ## 快速开始（推荐）
 
