@@ -28,7 +28,7 @@ namespace Core.Login
         protected override Task<LoginResult> executeAsync(CancellationToken cancellation)
         {
             var account = m_account();
-            return LoginService.loginServerAsync(account.accountName, account.openID);
+            return LoginService.loginServerAsync(account.accountName, account.openID, cancellation);
         }
 
         /// <summary>记录游戏服务器返回的业务码。</summary>

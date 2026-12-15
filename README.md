@@ -6,7 +6,7 @@ Hysf Core 是面向 Unity／团结引擎小游戏的基础运行库，以 Unity 
 
 ## 版本与安装
 
-- 当前包版本为 **0.5.1**，版本及依赖以 [package.json](<package.json>) 为准。
+- 当前包版本为 **0.6.0**，版本及依赖以 [package.json](<package.json>) 为准。
 - 包清单声明最低 Unity 版本：**2022.3**。
 - 开发验证工程使用**团结引擎 1.10.1**（`2022.3.62t13`）。历史记录中 `v0.1.0` 已完成该编辑器下的编译和测试，此记录不代表后续版本或所有渠道均已全面验证。
 - 查阅文档时切换到项目锁定的版本标签或提交；升级时查阅目标版本，不将默认分支说明直接套用到旧版本。
@@ -14,12 +14,12 @@ Hysf Core 是面向 Unity／团结引擎小游戏的基础运行库，以 Unity 
 在编辑器中打开 **Window → Package Manager → + → Add package from git URL...**，输入固定版本地址：
 
 ```text
-https://github.com/Allenccczh/com.hysf.core.git#v0.5.1
+https://github.com/Allenccczh/com.hysf.core.git#v0.6.0
 ```
 
 安装后在 **In Project** 列表中找到 **Hysf Core**。将使用方项目的 UPM 依赖声明和锁定文件一并纳入版本控制，不直接跟随开发分支。
 
-**0.5.1 文档更新**　[网络请求](Core/Net/README.md)、[远程配置](Core/Config/README.md)和[平台身份兑换与游戏服登录](Core/Login/README.md)现分别在各模块的 README 中说明。从 0.5.0 升级无需修改业务代码，运行时和依赖保持不变。
+**0.6.0 升级说明**　新增[后台登录与共享登录状态](Core/Login/README.md)、[关卡进度](Core/Stage/README.md)和 [Record 云存档](Core/Record/README.md#云端合并和上传)。默认仍只保存本地数据，已有 Record 读写接口和本地键保持兼容。调用 [SaveManager.setCloudSaveEnabled(true)](Core/Save/README.md) 即可统一启用云同步。两个模块各自按顺序上传，每项传输失败后最多重试 3 次，间隔 2 秒。UPM 会引入 Newtonsoft JSON 3.2.2。
 
 需要远程配置时，在项目的 `QuickStartAppConfigs.cs` 中设置共用的 `CONFIG_URL` 并传给 `AppConfigItem` 的可选参数 `configUrl`。初始化平台不会自动下载配置或登录。
 
@@ -44,8 +44,10 @@ https://github.com/Allenccczh/com.hysf.core.git#v0.5.1
 | 模块启动、逐帧更新和停止 | Common / Modules | [模块生命周期](<Core/Common/README.md#modules>) |
 | 纯 C# 单例 | Common / Singletons | [单例](<Core/Common/README.md#singletons>) |
 | 本地键值存储 | Common / Storage | [LocalStorage](<Core/Common/README.md#storage>) |
+| 登录前后开启或关闭云存档 | Save | [SaveManager](Core/Save/README.md) |
 | Unix 时间、日／周／月边界 | Common / TimeAssit | [时间工具](<Core/Common/README.md#time-assit>) |
-| 本地整数记录、周期计数和限次 | Record | [记录与周期计数](<Core/Record/README.md>) |
+| 主线进度、云端进度保护与主动恢复 | Stage | [关卡进度](<Core/Stage/README.md>) |
+| 整数记录、周期计数、离线修改与云同步 | Record | [记录与周期计数](<Core/Record/README.md>) |
 | Addressables 资源、Prefab 实例、场景和资源托管池 | Resource | [资源与场景管理](<Core/Resource/README.md>) |
 | 已持有 Prefab 的独立实例复用 | Pool | [对象池](<Core/Pool/README.md>) |
 | 加载步骤加权统计、加载进度 | Load | [加载进度](<Core/Load/README.md>) |

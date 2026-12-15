@@ -14,6 +14,44 @@
 | 用已有账号登录 | `LoginService.loginServerAsync(accountName, openID)` | 已调用 `ShortConnect.initialize(serverUrl)`，可省略 openID |
 | 一次完成小游戏登录 | `LoginService.loginAsync(portalUrl)` | 同时满足以上两项 |
 | 调试账号登录 | `LoginService.debugLoginAsync(accountName)` | 已配置游戏服，仅限编辑器、Windows 和普通 Web |
+| 开局后台登录、自动重试 | `LoginService.startBackgroundLoginAsync(lifetime)` | 已选平台和 Game ID，提供服务地址或配置地址 |
+
+## 读取当前登录状态
+
+在 Unity 主线程通过 `LoginService.currentLogin` 读取本次运行中最近一次成功的游戏服登录结果，未登录时为 null。普通登录、调试登录、`LoginCommand` 和后台登录共享该状态。仅兑换 Portal 身份不会设置玩家登录状态。
+
+```csharp
+if (LoginService.isLoggedIn)
+{
+    int playerID = LoginService.currentLogin.playerID;
+}
+```
+
+- `isLoggingIn` 表示正在请求登录或等待后台重试。已有身份时可以直接复用 `currentLogin`。显式调用单次登录接口仍会发送请求。
+- `currentLogin.stage` 和 `recordList` 是登录时快照。当前进度与记录应从 StageControl、RecordControl 获取。
+- 登录前后均可用 [SaveManager](../Save/README.md) 直接设置云存档开关，无需创建登录选项。
+
+<a id="background"></a>
+
+## 开局后台登录
+
+在常驻游戏宿主内，与资源加载并行启动下列流程。示例使用 `Core.Save`、`System.Threading` 和 `System.Threading.Tasks`。在游戏结束时取消 `lifetime`，不要在加载界面关闭时取消。已有宿主启动平台初始化时复用它返回的任务。
+
+```csharp
+private async Task<LoginResult> loginInBackgroundAsync(Task platformReady, CancellationToken lifetime)
+{
+    await platformReady;
+    SaveManager.setCloudSaveEnabled(true);
+    return await LoginService.startBackgroundLoginAsync(lifetime, debugAccount: "tester");
+}
+```
+
+保存返回任务用于观察结果。资源就绪即可进入游戏，不要把这项任务加入加载批次，也不要同时调度登录命令。后台入口每局复用首次调用的任务与参数。任务完成表示身份已取得、可用存档已应用，不等待上传。
+
+- 简单入口支持 `debugAccount`、`serverUrl` 和 `interactiveFirstAttempt`。调试平台必须提供 `debugAccount`，小游戏忽略它。缺少地址时从当前 `AppConfig` 的 `configUrl` 下载。需要自定义 Portal 地址或重试间隔时仍可使用 `BackgroundLoginOptions`。
+- 取码等待上限 10 秒。默认静默取码，用户主动点击登录时可设置 `interactiveFirstAttempt = true`，允许首次调用平台的交互登录。后续自动重试仍静默取码。失败默认间隔 10 秒重试，取得 Portal 账号后只重试游戏服。地址或平台配置错误需修正配置。
+- 默认只登录。用 `SaveManager.setCloudSaveEnabled(true)` 开启后，后台登录、单次登录和登录命令都在游戏服成功返回时处理 [Stage](../Stage/README.md) 和 [Record](../Record/README.md)。登录的 `retryIntervalSeconds` 不影响[存档上传重试](../Save/README.md#上传队列和重试)。
+- 本地共用一份存档，playerID 仅用于本次上传。换号也会按相同规则合并。服务器没有条件写入，多设备并发写入仍可能覆盖彼此。
 
 ### 小游戏登录
 
@@ -48,7 +86,8 @@ LoginResult result = await LoginService.debugLoginAsync("tester");
 - Portal 请求包含当前 `AppConfig.getGameID()` 对应的 `portalAppID` 和平台临时 `code`。微信额外发送 `chid = 1`、`subchid = ""`。单次超时 10 秒，不自动重试。
 - `PortalLoginResult.accountName` 保留完整的 `username`，格式为 `渠道@游戏ID@openid`。`openID` 取第三段。结果不包含临时凭证。
 - 游戏服通过 [ShortConnect](../Net/README.md) 向 `/sc_login` 发送 `{ accountName, platform }`，开启传输重试。微信使用 `1`，抖音使用 `66`，Windows 和 Web 使用 `-1`。
-- `LoginResult` 返回 `accountName`、`openID` 和 `playerID`。游戏服登录校验 `data.id` 为正整数。直接传账号时不会解析其格式，未提供的 openID 默认为空字符串。
+- `LoginResult` 返回 `accountName`、`openID` 和正整数 `playerID`。直接传账号时不会解析其格式，未提供的 openID 默认为空字符串。
+- `isNew`、`stage`、`recordList` 为登录时快照。服务器用两层 JSON 属性名表示 key 和 custom，客户端返回只读的 `LoginRecord` 列表。若返回有效 isNew 且省略 recordList，视为该玩家还没有记录。无效或不可用的存档字段为 null，对应模块本局仅使用本地数据。
 
 <a id="command-flow"></a>
 
@@ -89,6 +128,6 @@ Windows 和 Web 只需调度配置和游戏服登录两步。在游戏服命令�
 
 ## 错误处理与迁移
 
-- 两个服务都要求顶层整数 `code == 0`。非零时分别抛出 `PortalException` 或 `ShortConnectException`，通过 `code` 和 `Message` 获取业务错误。网络、解析和协议异常同样会终止登录。
+- 两个服务都要求顶层整数 `code == 0`。非零时分别抛出 `PortalException` 或 `ShortConnectException`，通过 `code` 和 `Message` 获取业务错误。网络、解析和协议异常会结束当前尝试。
 - 小游戏需配置远程配置、Portal 和游戏服的合法请求域名。通过 [Log](../Log/README.md) 的 `Login` 分类查看登录阶段，`Net` 查看传输，`Config` 查看配置加载。
 - **迁移旧调用**　`LoginCommand` 的首个参数是账号，拒绝空白或含 `://` 的地址。原来的 `new LoginCommand(portalUrl)` 改为上述两个登录命令，或直接使用 `LoginService.loginAsync(portalUrl)`。旧版调试构造方式改为 `new LoginCommand("tester")`。

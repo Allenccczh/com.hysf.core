@@ -32,6 +32,7 @@ namespace Core.Records
 
         /// <summary>保存本记录在 LocalStorage 中使用的内部键。</summary>
         private readonly string storageKey;
+        private readonly Action<Record> m_onSaved;
 
         /// <summary>保存尚未经过截止时间过滤的原始整数值。</summary>
         private int value;
@@ -50,11 +51,13 @@ namespace Core.Records
             string customKey,
             string storageKey,
             int value,
-            long deadline)
+            long deadline,
+            Action<Record> onSaved)
         {
             Key = key;
             CustomKey = customKey;
             this.storageKey = storageKey;
+            m_onSaved = onSaved;
             this.value = value;
             this.deadline = deadline;
         }
@@ -75,7 +78,7 @@ namespace Core.Records
         /// <returns>永久有效或尚未到期时返回原始值；已经到期时返回 0。</returns>
         public int GetValue()
         {
-            return IsValidAt(TimeAssit.GetCurrentTime()) ? value : 0;
+            return isValidAt(deadline, TimeAssit.GetCurrentTime()) ? value : 0;
         }
 
         /// <summary>按指定周期增加记录值；已过期的原始值会先按零处理。</summary>
@@ -110,7 +113,7 @@ namespace Core.Records
                         "Unsupported record type.");
             }
 
-            int currentValue = IsValidAt(currentTime) ? value : 0;
+            int currentValue = isValidAt(deadline, currentTime) ? value : 0;
             int nextValue = checked(currentValue + count);
             PersistAndCommit(nextDeadline, nextValue);
         }
@@ -172,9 +175,10 @@ namespace Core.Records
         }
 
         /// <summary>判断当前原始状态在指定 Unix 秒时刻是否仍然有效。</summary>
+        /// <param name="deadline">原始记录的 Unix 秒截止时间，零表示永久。</param>
         /// <param name="time">用于判断的 Unix 秒。</param>
         /// <returns>截止时间为零或严格晚于指定时刻时返回 true。</returns>
-        private bool IsValidAt(long time)
+        internal static bool isValidAt(long deadline, long time)
         {
             return deadline == 0 || deadline > time;
         }
@@ -184,13 +188,19 @@ namespace Core.Records
         /// <param name="nextValue">要保存的原始整数值。</param>
         private void PersistAndCommit(long nextDeadline, int nextValue)
         {
-            string serializedState =
-                nextValue.ToString(CultureInfo.InvariantCulture) +
-                StateSeparator +
-                nextDeadline.ToString(CultureInfo.InvariantCulture);
-            LocalStorage.SetString(storageKey, serializedState);
+            applyState(nextDeadline, nextValue);
+            m_onSaved(this);
+        }
+
+        /// <summary>从登录恢复时原地更新已有实例，不触发业务写入通知。</summary>
+        internal void applyState(long nextDeadline, int nextValue)
+        {
+            LocalStorage.SetString(storageKey, serialize(nextDeadline, nextValue));
             deadline = nextDeadline;
             value = nextValue;
         }
+
+        internal static string serialize(long deadline, int value) =>
+            value.ToString(CultureInfo.InvariantCulture) + StateSeparator + deadline.ToString(CultureInfo.InvariantCulture);
     }
 }

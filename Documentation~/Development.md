@@ -66,9 +66,11 @@ HysfCoreDev_Unity/
 
 在开发验证工程中执行，而不是在包目录中执行：
 
-测试登录从 `AppConfig.getAppConfig().configUrl` 读取当前 Game ID 的地址。地址留空时只提示“请先配置远程配置地址”。每次点击都重新执行 `ConfigCommand`。编辑器、Windows 和 Web 使用配置里的 `serverUrl` 与测试组件上的调试账号执行 `LoginCommand`，平台编号为 `-1`。小游戏在这两步之间执行 `PortalLoginCommand`。连续登录两次，确认返回相同的 `playerID`。
+首页“测试登录”和云存档页“同步”共用 [LoginService](../Core/Login/README.md#background) 的登录任务和身份。编辑器使用场景调试账号直连 `http://127.0.0.1:8300`。小游戏通过当前 Game ID 的远程配置取得地址，经 SDK 取码、Portal 兑换后登录游戏服。首次点击允许交互登录，自动重试使用静默取码。
 
-在 Console 中检查 **Config Enabled**、**Login Enabled** 和 **Net Enabled** 对应的步骤日志。按失败阶段查阅[配置字段](../Core/Config/README.md)、[登录流程](../Core/Login/README.md#command-flow)或[网络与业务错误](../Core/Net/README.md)。
+云存档开关立即生效。开启后不点“同步”，返回首页点“测试登录”，应在 Console 看到 `[SaveManager] 云存档加载完成`。测试场景自动恢复领先的云端关卡。先登录再开启也应应用快照，两个页面的 playerID 一致。关闭开关或返回首页不会登出。再次开启同步时不应重新请求登录或用旧快照覆盖新进度。
+
+在 Console 中检查 **Config Enabled**、**Login Enabled** 和 **Net Enabled** 对应的步骤日志。按失败阶段查阅[配置字段](../Core/Config/README.md)、[登录流程](../Core/Login/README.md#background)或[网络与业务错误](../Core/Net/README.md)。
 
 1. 打开 `Assets/Scenes/PlatformSdkTest.unity`，该场景已加入工程构建场景列表。保留场景中绑定的两个 Text、三个 Button 和日志配置；仅挂测试脚本不等于完成场景接线。
 2. 在开发工程导入的 `Quick Start/Scripts/QuickStartAppConfigs.cs` 顶部填写项目共用的 `CONFIG_URL`，在 `Resolve` 中按 Game ID 配置各渠道广告位。编辑器、Windows 和普通 WebGL 使用 Bootstrap 的 **Preview Game Id**。发布模板中的地址留空，避免将开发测试地址带给接入项目。

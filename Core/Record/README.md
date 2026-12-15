@@ -1,8 +1,8 @@
-# Record：本地整数记录与周期有效期
+# Record 整数记录、周期有效期与云存档
 
 [返回包首页](../../README.md)
 
-Record 为整数计数提供本地持久化和可选的日/周/月截止时间，例如本地活动次数、关卡尝试次数和累计计数。它不是通用对象存档、云存档、数据库或防作弊系统。
+Record 为整数计数提供本地持久化、日/周/月截止时间和可选的云同步，例如活动次数、关卡尝试次数和累计计数。
 
 ## 前置条件与入口
 
@@ -21,8 +21,8 @@ using Core.Records;
 /// <summary>记录本地每日尝试次数和累计完成次数。</summary>
 public static class ActivityRecordExample
 {
-    private const string DAILY_ATTEMPTS_KEY = "activity.dailyAttempts";
-    private const string TOTAL_COMPLETIONS_KEY = "activity.totalCompletions";
+    private const string DAILY_ATTEMPTS_KEY = "activityDailyAttempts";
+    private const string TOTAL_COMPLETIONS_KEY = "activityTotalCompletions";
     private const int DAILY_LIMIT = 3;
 
     /// <summary>读取当前仍在有效期内的尝试次数，过期后自动表现为零。</summary>
@@ -57,7 +57,7 @@ public static class ActivityRecordExample
 }
 ```
 
-`activityId` 是 `customKey`，用来隔离同类记录的不同活动；也可用用户标识等稳定维度。不需要第二维度时直接 `GetRecord("progress.totalWins")`。
+`activityId` 是 `customKey`，用来隔离同类记录的不同活动。不需要第二维度时直接 `GetRecord("progressTotalWins")`。
 
 **注意：记录对象并不绑定固定周期。每次 Increment 都应明确传入预期的 RecordType。**默认参数是 Normal；对日记录省略周期，会把新状态改为永久有效。
 
@@ -67,6 +67,7 @@ public static class ActivityRecordExample
 | --- | --- |
 | `RecordControl.Instance` | 当前 Unity 会话惰性创建的唯一控制器。 |
 | `GetRecord(string key, string customKey = "")` | 取得键组合对应的唯一记录，首次访问从本地存储恢复。 |
+| `getLocalValue(string key, string customKey = "")` | 只读预览本地值，未保存或损坏返回 null，过期返回 0。查询不创建记录、不写索引、不触发上传。 |
 | `Record.Key` / `CustomKey` | 只读身份信息，均大小写敏感。 |
 | `Record.GetValue()` | 永久有效或尚未截止时返回整数值，到期时返回 0。 |
 | `Increment(RecordType type = Normal, int count = 1)` | 有效值加上 count，再设置本次周期截止时间并立即持久化；过期旧值按 0 参与累加。 |
@@ -92,7 +93,7 @@ using Core.Records;
 /// <summary>演示自定义有效期和永久记录覆盖。</summary>
 public static class TemporaryRecordExample
 {
-    private const string BONUS_KEY = "activity.temporaryBonus";
+    private const string BONUS_KEY = "activityTemporaryBonus";
 
     /// <summary>把奖励值设为 5，持续一小时；不是本地日历周期。</summary>
     public static void grantForOneHour(string activityId)
@@ -124,6 +125,29 @@ public static class TemporaryRecordExample
 5. Increment/Reset 经 [LocalStorage](../Common/README.md#storage) 立即保存，业务不必额外调用 PlayerPrefs.Save，也不应每帧重复写入。
 6. Unity 子系统初始化时自动清理控制器会话缓存和单例槽，但保留本地记录。不要跨 Play Session 复用旧 Record 引用；不存在公开的缓存重置或记录删除 API。
 7. 不要直接修改 Record 内部使用的 PlayerPrefs 键；这既可能与已缓存对象不一致，也把业务绑定到非公开存储格式。业务“清零”应通过 Reset/Increment 定义清楚是否保留周期。
+
+## 云端合并和上传
+
+[SaveManager](../Save/README.md) 同时控制关卡和记录。业务仍调用 `Increment` 和 `Reset`。登录前使用本地值，登录后逐条比较原始 value 和 deadline。
+
+| 登录时的情况 | 处理 |
+|---|---|
+| 两端一致 | 确认快照，不发请求 |
+| 云端与上次同步快照一致，本地有变化 | 保留并上传本地 |
+| 云端已变或没有快照，且云端有该记录 | 原地更新已有实例并保存云端快照 |
+| 云端没有该记录 | 补传有效的本地记录，跳过只读默认值和已过期记录 |
+
+合并后触发 `RecordControl.Instance.onCloudRecordsApplied`，界面可重新取值。所有记录按保存顺序串行提交到 `/sc_record/updateRecord`，请求中的 `custom` 对应 `CustomKey`。同一记录连续写入 100、150、180 会依次提交三次。每次重试使用原任务的值和截止时间，出队时已过期的任务会跳过。只有成功回包才保存对应快照。详见[上传队列和重试](../Save/README.md#上传队列和重试)。
+
+旧档保持原键和 `value|deadline` 格式。首次访问有效旧档或写入记录时建立索引，已索引记录在重启时可自动补传。旧版本从未登记且本次未访问的记录无法通过 PlayerPrefs 枚举。
+
+云端沿用原键名。key 和 customKey 不能包含点号、空字符或以美元符号开头，customKey 不能为 `value` 或 `deadline`。服务端整数范围之外的截止时间只保存在本地。
+
+同一 key 的云端结构由登录返回的数据决定。例如云端已有 `test/`，它仍可正常同步，`test/t` 仅保存在本地。若云端已有 `test/t`，则 `test/t` 和新增的 `test/u` 都可同步，`test/` 仅保存在本地。关闭再开启同步沿用本次登录的判断。
+
+云端尚无该 key 时，首次发送决定本次会话采用的结构。如果首次发送前本地已保存了两种结构，保留两者在本地，避免按遍历顺序覆盖。仅读取过、没有保存的记录不会阻止上传。
+
+同步快照无法识别云端改动后又恢复原值的情况。两台设备同时修改同一条记录时，服务端可能接受后到达的写入。
 
 ## 常见问题与限制
 

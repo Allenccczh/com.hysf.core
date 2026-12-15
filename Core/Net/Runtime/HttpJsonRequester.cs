@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using UnityEngine;
 
@@ -67,7 +68,8 @@ namespace Core.Net
         }
 
         /// <summary>发送 JSON 请求并校验响应业务码，只反序列化一次。</summary>
-        internal static async Task<T> requestAckAsync<T>(string url, object data, int timeoutMs, int retryCount)
+        internal static async Task<T> requestAckAsync<T>(string url, object data, int timeoutMs, int retryCount,
+            CancellationToken cancellation = default, int retryIntervalMs = 0)
             where T : BaseAck
         {
             string text = await HttpTextRequester.requestTextAsync(url, new HttpRequestOptions
@@ -76,7 +78,10 @@ namespace Core.Net
                 headers = { ["Content-Type"] = "application/json" },
                 body = JsonUtility.ToJson(data),
                 timeoutMs = timeoutMs,
-                retryCount = retryCount
+                retryCount = retryCount,
+                retryIntervalMs = retryIntervalMs,
+                delayAfterTimeout = retryIntervalMs > 0,
+                cancellation = cancellation
             });
             var ack = JsonUtility.FromJson<T>(text);
             if (ack == null) throw new FormatException("无效的业务响应。");

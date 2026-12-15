@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using Core.Common;
 using Core.Common.Singletons;
 using Core.Common.Storage;
 using UnityEngine;
@@ -11,7 +12,7 @@ namespace Core.Records
     /// 在当前 Unity 会话内按 key 与 customKey 缓存唯一 Record，并从 LocalStorage 惰性恢复其持久化状态。
     /// 调用方应仅在 Unity 主线程访问本控制器。
     /// </summary>
-    public sealed class RecordControl : Singleton<RecordControl>
+    public sealed partial class RecordControl : Singleton<RecordControl>
     {
         /// <summary>隔离 Record 数据与其他 PlayerPrefs 数据使用的固定内部键前缀。</summary>
         private const string StorageKeyPrefix = "core.record.";
@@ -29,6 +30,14 @@ namespace Core.Records
         /// <summary>取得当前 Unity 会话惰性创建的唯一 RecordControl。</summary>
         public static RecordControl Instance =>
             GetOrCreate(() => new RecordControl());
+
+        /// <summary>只读查询本地记录。未保存或损坏时返回 null，不创建实例、登记索引或触发上传。</summary>
+        public int? getLocalValue(string key, string customKey = "")
+        {
+            string state = LocalStorage.GetString(BuildStorageKey(key, customKey));
+            if (!Record.TryParseState(state, out int value, out long deadline)) return null;
+            return Record.isValidAt(deadline, TimeAssit.GetCurrentTime()) ? value : 0;
+        }
 
         /// <summary>取得指定 key 与 customKey 对应的唯一 Record，并在首次访问时从本地恢复。</summary>
         /// <param name="key">大小写敏感的记录主键；不能为 null、空字符串或只包含空白。</param>
@@ -53,19 +62,11 @@ namespace Core.Records
                 return record;
             }
 
-            int value;
-            long deadline;
-            if (!Record.TryParseState(
-                    LocalStorage.GetString(storageKey),
-                    out value,
-                    out deadline))
-            {
-                value = 0;
-                deadline = 0;
-            }
+            bool stored = Record.TryParseState(LocalStorage.GetString(storageKey), out int value, out long deadline);
 
-            record = new Record(key, customKey, storageKey, value, deadline);
+            record = new Record(key, customKey, storageKey, value, deadline, onSaved);
             recordsByCustomKey.Add(customKey, record);
+            if (stored) onSaved(record);
             return record;
         }
 
