@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using System.Threading.Tasks;
 using Core.Logging;
 using Core.Net;
@@ -33,7 +34,10 @@ namespace Core.Config
         }
 
         /// <summary>下载一份配置并选出实际平台使用的 Portal 地址。</summary>
-        public static async Task<ConfigResult> loadAsync(string configUrl, PlatformType platform)
+        public static Task<ConfigResult> loadAsync(string configUrl, PlatformType platform) =>
+            loadAsync(configUrl, platform, CancellationToken.None);
+
+        internal static async Task<ConfigResult> loadAsync(string configUrl, PlatformType platform, CancellationToken cancellation)
         {
             if (string.IsNullOrWhiteSpace(configUrl))
             {
@@ -46,7 +50,8 @@ namespace Core.Config
                 method = "GET",
                 timeoutMs = 2000,
                 retryCount = 5,
-                retryIntervalMs = 1000
+                retryIntervalMs = 1000,
+                cancellation = cancellation
             });
             string portalUrl = platform switch
             {

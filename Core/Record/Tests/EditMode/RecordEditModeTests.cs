@@ -12,12 +12,15 @@ namespace Core.Records.Tests.EditMode
     {
         /// <summary>保存当前测试创建的内部 LocalStorage 键，供用例结束后精确清理。</summary>
         private readonly List<string> createdStorageKeys = new List<string>();
+        private string m_previousIndex;
 
         /// <summary>在每个测试前清理 RecordControl 的会话内单例状态。</summary>
         [SetUp]
         public void SetUp()
         {
             RecordControl.ResetForTesting();
+            m_previousIndex = LocalStorage.GetString(RecordControl.INDEX_KEY);
+            LocalStorage.DeleteKey(RecordControl.INDEX_KEY);
             createdStorageKeys.Clear();
         }
 
@@ -32,6 +35,8 @@ namespace Core.Records.Tests.EditMode
             }
 
             createdStorageKeys.Clear();
+            if (m_previousIndex == null) LocalStorage.DeleteKey(RecordControl.INDEX_KEY);
+            else LocalStorage.SetString(RecordControl.INDEX_KEY, m_previousIndex);
         }
 
         /// <summary>验证相同键组合复用同一对象，而不同 customKey 与不同大小写保持隔离。</summary>
@@ -154,6 +159,23 @@ namespace Core.Records.Tests.EditMode
 
             restored.Reset(TimeAssit.GetCurrentTime(), -4);
             Assert.That(restored.GetValue(), Is.Zero);
+        }
+
+        [Test]
+        public void previewReadsStoredValueWithoutRegisteringKeys()
+        {
+            string key = CreateKey("preview");
+            var control = RecordControl.Instance;
+            Assert.IsNull(control.getLocalValue(key));
+            string storageKey = TrackStorageKey(key, "a");
+            LocalStorage.SetString(storageKey, "-6|0");
+            Assert.AreEqual(-6, control.getLocalValue(key, "a"));
+            Assert.IsNull(control.getLocalValue(key, "b"));
+            LocalStorage.SetString(storageKey, "7|1");
+            Assert.AreEqual(0, control.getLocalValue(key, "a"));
+            LocalStorage.SetString(storageKey, "broken");
+            Assert.IsNull(control.getLocalValue(key, "a"));
+            Assert.IsFalse(LocalStorage.HasKey(RecordControl.INDEX_KEY));
         }
 
         /// <summary>验证损坏的持久化内容按默认记录恢复，下一次写入能够修复该条目。</summary>

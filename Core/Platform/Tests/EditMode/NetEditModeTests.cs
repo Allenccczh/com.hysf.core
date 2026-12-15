@@ -126,6 +126,36 @@ namespace Core.Platform.Tests.EditMode
             Assert.AreEqual(6, m_attempts);
         }
 
+        /// <summary>自定义重试次数只统计额外尝试，重试不重新序列化请求。</summary>
+        [Test]
+        public void customRetryUsesOneBodyAndStopsAtTheSpecifiedLimit()
+        {
+            var payload = new Payload { id = 7 };
+            HttpTextRequester.transportForTests = (_, options) =>
+            {
+                m_attempts++;
+                Assert.AreEqual(5000, options.timeoutMs);
+                Assert.AreEqual(3, options.retryCount);
+                Assert.AreEqual(0, options.retryIntervalMs);
+                Assert.AreEqual("{\"id\":7}", options.body);
+                payload.id++;
+                throw new IOException("offline");
+            };
+            Assert.Throws<IOException>(() =>
+                ShortConnect.sendRequestAsync<BaseAck>(payload, "/save", 3, 0).GetAwaiter().GetResult());
+            Assert.AreEqual(4, m_attempts);
+        }
+
+        [TestCase("{\"code\":1}")]
+        [TestCase("{}")]
+        [TestCase("{")]
+        public void customRetryDoesNotRepeatBusinessOrProtocolErrors(string response)
+        {
+            HttpTextRequester.transportForTests = (_, _) => { m_attempts++; return Task.FromResult(response); };
+            Assert.Catch(() => ShortConnect.sendRequestAsync<BaseAck>(new Payload(), "/save", 3, 0).GetAwaiter().GetResult());
+            Assert.AreEqual(1, m_attempts);
+        }
+
         /// <summary>空回调仍发送，回调异常不触发网络重试。</summary>
         [Test]
         public void handlesIgnoredAndThrowingCallbacks()

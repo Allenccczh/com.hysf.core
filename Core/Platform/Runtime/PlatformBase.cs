@@ -33,14 +33,16 @@ namespace Core.Platform
         protected PlatformBase(PlatformType type) => Type = type;
 
         /// <summary>等待 SDK 初始化后取得供业务服务端使用的登录码。</summary>
-        public async Task<string> loginAsync()
+        public Task<string> loginAsync() => loginAsync(false);
+
+        internal async Task<string> loginAsync(bool background)
         {
             CoreLog.Log(LogCategory.Platform, $"{logPrefix} 登录开始。");
             Task initialization = initializeAsync();
             try
             {
                 await initialization;
-                string code = await loginCoreAsync();
+                string code = await (background ? loginSilentlyAsync() : loginCoreAsync());
                 CoreLog.Log(LogCategory.Platform, $"{logPrefix} 登录成功。");
                 return code;
             }
@@ -115,6 +117,9 @@ namespace Core.Platform
         /// <summary>向当前平台请求临时登录码。</summary>
         protected virtual Task<string> loginCoreAsync() =>
             Task.FromException<string>(new NotSupportedException($"{Type} 不提供原生平台登录。"));
+
+        /// <summary>后台重试不得强制弹出宿主登录界面。</summary>
+        protected virtual Task<string> loginSilentlyAsync() => loginCoreAsync();
 
         /// <summary>播放当前平台的激励广告。</summary>
         protected virtual Task<bool> showRewardAdCoreAsync() => unsupportedAd(REWARD_AD);

@@ -36,6 +36,7 @@ namespace Core.Loading.Tests.EditMode
         [SetUp]
         public void setUp()
         {
+            LoginService.resetBackground();
             ModuleManager.ResetForTesting();
             LoadProgressTracker.Instance.Reset();
             PlatformManager.reset();
@@ -48,6 +49,7 @@ namespace Core.Loading.Tests.EditMode
         [TearDown]
         public void tearDown()
         {
+            LoginService.resetBackground();
             HttpTextRequester.transportForTests = null;
             ShortConnect.reset();
             PlatformManager.reset();
@@ -93,6 +95,9 @@ namespace Core.Loading.Tests.EditMode
             };
             Assert.Throws<PlatformNotSupportedException>(() => LoginService.debugLoginAsync("user").GetAwaiter().GetResult());
             LoginResult result = LoginService.loginAsync(PORTAL).GetAwaiter().GetResult();
+            Assert.AreSame(result, LoginService.currentLogin);
+            Assert.IsTrue(LoginService.isLoggedIn);
+            Assert.IsFalse(LoginService.isLoggingIn);
             Assert.AreEqual(2, calls);
             Assert.AreEqual(account, result.accountName);
             Assert.AreEqual("user", result.openID);
@@ -139,6 +144,8 @@ namespace Core.Loading.Tests.EditMode
                 return Task.FromResult(response);
             };
             Assert.Throws<FormatException>(() => LoginService.debugLoginAsync("test").GetAwaiter().GetResult());
+            Assert.IsNull(LoginService.currentLogin);
+            Assert.IsFalse(LoginService.isLoggingIn);
         }
 
         /// <summary>调度首帧并返回命令所在的调度器。</summary>
@@ -177,6 +184,7 @@ namespace Core.Loading.Tests.EditMode
             {
                 Assert.AreEqual(CommandState.Succeeded, command.State);
                 Assert.AreEqual(123, command.result.playerID);
+                Assert.AreSame(command.result, LoginService.currentLogin);
                 Assert.AreEqual("", command.result.openID);
             }
             else
@@ -186,6 +194,21 @@ namespace Core.Loading.Tests.EditMode
                 Assert.AreEqual(code, ((ShortConnectException)command.Failure).code);
                 Assert.AreEqual("db", command.Failure.Message);
             }
+        }
+
+        [Test]
+        public void cancelledServerCommandDoesNotPublishLateIdentity()
+        {
+            setupPlatform(PlatformType.Web);
+            var pending = new TaskCompletionSource<string>();
+            HttpTextRequester.transportForTests = (_, _) => pending.Task;
+            var scheduler = start(new LoginCommand("cancelled"));
+            Assert.IsTrue(LoginService.isLoggingIn);
+            scheduler.Stop();
+            pending.SetResult("{\"code\":0,\"data\":{\"id\":123}}");
+            Assert.IsNull(LoginService.currentLogin);
+            Assert.IsFalse(LoginService.isLoggedIn);
+            Assert.IsFalse(LoginService.isLoggingIn);
         }
 
         /// <summary>取消后迟到的 Portal 响应不得触发登录或累计加载进度。</summary>

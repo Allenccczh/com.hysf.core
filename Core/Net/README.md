@@ -63,6 +63,17 @@ catch (ShortConnectException ex)
 }
 ```
 
+### 指定重试次数和间隔
+
+对允许重复提交的操作，可用异步重载指定额外重试次数和间隔，`cancellation` 可省略。
+
+```csharp
+await ShortConnect.sendRequestAsync<BaseAck>(request, urlSuffix,
+    retryCount: 3, retryIntervalMs: 2000, cancellation: lifetime);
+```
+
+首次请求不计入 `retryCount`。示例最多发送 4 次，传输失败或超时后等待 2 秒再试。请求体在首次发送前序列化一次，重试期间保持不变。取消令牌可以中止请求和重试等待。原有 `needRetry` 和通用 HTTP 的重试规则保持不变。
+
 ## 超时、重试与错误处理
 
 | 请求 | 单次超时 | 额外重试 |
@@ -70,6 +81,7 @@ catch (ShortConnectException ex)
 | 通用 HTTP | 8 秒 | 2 |
 | 游戏服默认 | 5 秒 | 0 |
 | 游戏服开启 `needRetry` | 5 秒 | 4 |
+| 游戏服异步指定次数和间隔 | 5 秒 | `retryCount` 次 |
 
 只有传输失败、超时或非 2xx 才按配置重试。仅对可重复执行的操作开启重试。解析错误、业务错误及回调异常均不会重发。
 

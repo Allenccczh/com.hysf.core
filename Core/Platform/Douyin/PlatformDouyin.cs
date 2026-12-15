@@ -158,7 +158,11 @@ namespace Core.Platform
         }
 
         /// <summary>按用户主动发起的登录请求取得抖音登录码。</summary>
-        protected override Task<string> loginCoreAsync()
+        protected override Task<string> loginCoreAsync() => requestLoginAsync(true);
+
+        protected override Task<string> loginSilentlyAsync() => requestLoginAsync(false);
+
+        private static Task<string> requestLoginAsync(bool forceLogin)
         {
             var result = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
             TT.Login((code, _, _) =>
@@ -167,7 +171,7 @@ namespace Core.Platform
                     result.TrySetException(new InvalidOperationException("抖音 SDK 未返回登录码。"));
                 else
                     result.TrySetResult(code);
-            }, error => result.TrySetException(new InvalidOperationException($"抖音登录失败。{error}")), true);
+            }, error => result.TrySetException(new InvalidOperationException($"抖音登录失败。{error}")), forceLogin);
             return result.Task;
         }
 

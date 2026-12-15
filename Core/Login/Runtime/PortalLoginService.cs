@@ -28,18 +28,31 @@ namespace Core.Login
             loginAsync(portalUrl, CancellationToken.None);
 
         /// <summary>在 SDK 和 Portal 回调后分别检查取消状态。</summary>
-        internal static async Task<PortalLoginResult> loginAsync(string portalUrl, CancellationToken cancellation)
+        internal static async Task<PortalLoginResult> loginAsync(string portalUrl, CancellationToken cancellation,
+            bool background = false, bool interactive = false)
         {
             var platform = PlatformManager.instance;
             if (platform.Type != PlatformType.Wechat && platform.Type != PlatformType.Douyin)
                 throw new PlatformNotSupportedException("当前平台不支持 Portal 登录。");
             if (string.IsNullOrWhiteSpace(portalUrl)) throw new ArgumentException("Portal 地址不能为空。", nameof(portalUrl));
             int gameID = AppConfig.getGameID();
-            string code = await platform.loginAsync();
+            var login = platform.loginAsync(background && !interactive);
+            if (background)
+            {
+                double deadline = UnityEngine.Time.realtimeSinceStartupAsDouble + 10;
+                while (!login.IsCompleted)
+                {
+                    cancellation.ThrowIfCancellationRequested();
+                    if (UnityEngine.Time.realtimeSinceStartupAsDouble >= deadline)
+                        throw new TimeoutException("平台 SDK 取码超时。");
+                    await Task.Yield();
+                }
+            }
+            string code = await login;
             cancellation.ThrowIfCancellationRequested();
             if (string.IsNullOrWhiteSpace(code)) throw new InvalidOperationException("SDK 未返回有效的登录凭证。");
             CoreLog.Log(LogCategory.Login, $"[PortalLoginService] {platform.Type} SDK 登录成功，开始 Portal 登录。");
-            var result = await Portal.loginAsync(portalUrl, platform.Type, gameID, code);
+            var result = await Portal.loginAsync(portalUrl, platform.Type, gameID, code, cancellation);
             cancellation.ThrowIfCancellationRequested();
             CoreLog.Log(LogCategory.Login, "[PortalLoginService] Portal 登录成功。");
             return result;

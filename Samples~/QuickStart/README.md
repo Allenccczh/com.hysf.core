@@ -11,7 +11,7 @@
 
 编辑器、Windows 和普通 WebGL 使用 **Preview Game Id**（默认值为 `QuickStartAppConfigs.MainGameId`）。微信和抖音小游戏构建读取对应 **Build Profile** 中绑定的 **Game ID**。未绑定 Game ID 时，平台初始化报错，不会回退到预览 ID。
 
-平台初始化只选用配置，不会自动下载或登录。业务按需在初始化完成后读取地址，以下示例使用 `Core.Platform` 和 `Core.Config`。
+平台初始化只选用配置，不会自动下载或登录。需要自动重试和云存档时，在常驻宿主按[后台登录示例](../../Core/Login/README.md#background)传入平台初始化任务和游戏生命周期令牌。只需下载配置时，以下示例使用 `Core.Platform` 和 `Core.Config`。
 
 ```csharp
 string url = AppConfig.getAppConfig().configUrl;

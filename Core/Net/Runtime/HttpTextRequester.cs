@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using Core.Logging;
 using UnityEngine;
@@ -17,6 +18,8 @@ namespace Core.Net
         public int timeoutMs = 8000;
         public int retryCount = 2;
         public int retryIntervalMs;
+        internal bool delayAfterTimeout;
+        internal CancellationToken cancellation;
     }
 
     /// <summary>在 Unity 主线程异步请求文本，每次尝试独立计时并释放请求。</summary>
@@ -34,12 +37,14 @@ namespace Core.Net
             string target = $"{options.method} {url.Split('?', '#')[0]}";
             for (int attempt = 0; ; attempt++)
             {
+                options.cancellation.ThrowIfCancellationRequested();
                 double start = Time.realtimeSinceStartupAsDouble;
                 string label = $"[Core.Net] {target} 第 {attempt + 1}/{retries + 1} 次";
                 CoreLog.Log(LogCategory.Net, label);
                 try
                 {
                     string text = await transport(url, options);
+                    options.cancellation.ThrowIfCancellationRequested();
                     CoreLog.Log(LogCategory.Net, $"{label} 成功，耗时 {(Time.realtimeSinceStartupAsDouble - start) * 1000:F0}ms");
                     return text;
                 }
@@ -47,10 +52,14 @@ namespace Core.Net
                 {
                     CoreLog.Warning(LogCategory.Net, $"{label} 失败，耗时 {(Time.realtimeSinceStartupAsDouble - start) * 1000:F0}ms，{error.Message}");
                     if (attempt >= retries) throw;
-                    if (!(error is TimeoutException) && options.retryIntervalMs > 0)
+                    if (options.retryIntervalMs > 0 && (options.delayAfterTimeout || !(error is TimeoutException)))
                     {
                         double next = Time.realtimeSinceStartupAsDouble + options.retryIntervalMs / 1000d;
-                        while (Time.realtimeSinceStartupAsDouble < next) await Task.Yield();
+                        while (Time.realtimeSinceStartupAsDouble < next)
+                        {
+                            options.cancellation.ThrowIfCancellationRequested();
+                            await Task.Yield();
+                        }
                     }
                 }
             }
@@ -71,6 +80,11 @@ namespace Core.Net
             var operation = request.SendWebRequest();
             while (!operation.isDone)
             {
+                if (options.cancellation.IsCancellationRequested)
+                {
+                    request.Abort();
+                    options.cancellation.ThrowIfCancellationRequested();
+                }
                 if (Time.realtimeSinceStartupAsDouble >= deadline)
                 {
                     request.Abort();
