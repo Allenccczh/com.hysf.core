@@ -1,5 +1,6 @@
 using System;
 using System.Threading.Tasks;
+using Core.Common.Storage;
 using UnityEngine;
 using UnityEngine.Scripting;
 using WeChatWASM;
@@ -28,9 +29,33 @@ namespace Core.Platform
             m_interstitialId = config.wechatInterstitialAdUnitId;
         }
 
-        /// <summary>在场景启动前注册微信平台工厂。</summary>
+        /// <summary>在场景首次读取关卡前接入微信存储，不等待联网或登录。</summary>
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterAssembliesLoaded)]
-        private static void register() => PlatformManager.register(PlatformType.Wechat, config => new PlatformWechat(config));
+        private static void register()
+        {
+            LocalStorage.storage = new WechatStorage();
+            PlatformManager.register(PlatformType.Wechat, config => new PlatformWechat(config));
+        }
+
+        private sealed class WechatStorage : ILocalStorage
+        {
+            public void setInt(string key, int value) => WX.StorageSetIntSync(key, value);
+            public int getInt(string key) => WX.StorageGetIntSync(key, 0);
+            public void setFloat(string key, float value) => WX.StorageSetFloatSync(key, value);
+            public float getFloat(string key) => WX.StorageGetFloatSync(key, 0);
+            public bool hasKey(string key) => WX.StorageHasKeySync(key);
+            public void deleteKey(string key) => WX.StorageDeleteKeySync(key);
+
+            // 微信 SDK 用空串表示缺键。只转义空串和以转义符开头的值，保持 Record 原格式。
+            public void setString(string key, string value) =>
+                WX.StorageSetStringSync(key, value.Length == 0 || value[0] == '|' ? "|" + value : value);
+
+            public string getString(string key)
+            {
+                string value = WX.StorageGetStringSync(key, "");
+                return value.Length > 0 && value[0] == '|' ? value.Substring(1) : value;
+            }
+        }
 
         /// <summary>等待微信 SDK 初始化后准备激励和插屏广告。</summary>
         protected override async Task initializeSdkAsync()

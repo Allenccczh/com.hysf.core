@@ -7,7 +7,7 @@ Common 提供强类型事件、帧驱动命令、模块生命周期、普通 C# 
 ## 使用前提与目录
 
 - 运行时程序集为 **`Core.Runtime`**；业务使用自定义 asmdef 时引用它。子目录不是独立程序集，准确 namespace 见各节。
-- 在 Unity 主线程使用模块管理器、命令调度器和 PlayerPrefs 存储；事件总线不提供跨线程并发保证。单例创建使用锁，不代表派生服务的业务方法线程安全。
+- 在 Unity 主线程使用模块管理器、命令调度器和本地存储。事件总线不提供跨线程并发保证。单例创建使用锁，不代表派生服务的业务方法线程安全。
 - 使用命令前先接入[统一生命周期宿主](#modules)。需要诊断输出时，按[日志模块](../Log/README.md)配置 `CoreLog`；命令内部使用 `LogCategory.Command`。
 - 本页代码中的示例类由业务项目创建，不是包内已有类型。每段完整类型声明放入业务 C# 脚本；MonoBehaviour 脚本文件名与组件类名一致。
 
@@ -363,7 +363,12 @@ public sealed class SessionIdentityService : Singleton<SessionIdentityService>
 <a id="storage"></a>
 ## Storage：基础类型本地存储
 
-`LocalStorage` 是 Unity PlayerPrefs 的静态包装，只适合少量非敏感、无需防篡改的数据。不提供对象序列化、加密、云同步或批量事务。
+`LocalStorage` 默认使用 Unity PlayerPrefs。小游戏渠道在场景加载前接入各自的本地存储。Stage 和 Record 读取本地存档都不需要联网或登录。
+
+- 微信小游戏由 `Core.Platform.Wechat` 调用 `WX.Storage*Sync`。
+- 抖音小游戏由 `Core.Platform.Douyin` 检查宿主的本地存储能力。支持时先调用 `TTFileSystemManager.MigratingData()` 让 SDK 检查并迁移旧档，再使用 `TTStorage` 同步读写。不支持时保留 Unity PlayerPrefs。
+
+只适合少量非敏感、无需防篡改的数据。不提供对象序列化、加密、云同步或批量事务。
 
 ```csharp
 using Core.Common.Storage;
@@ -379,7 +384,7 @@ public static class LevelProgressExample
         return LocalStorage.GetInt(UNLOCKED_LEVEL_KEY) ?? 1;
     }
 
-    /// <summary>保存后由 LocalStorage 立即调用 PlayerPrefs.Save。</summary>
+    /// <summary>提交到当前平台的本地存储。</summary>
     public static void saveLevel(int level)
     {
         LocalStorage.SetInt(UNLOCKED_LEVEL_KEY, level);
@@ -404,7 +409,7 @@ public static class LevelProgressExample
 
 - 所有 Get 缺键时返回 null，由业务提供默认值。键存在不代表其类型正确，同一个键始终使用相同类型。
 - 键不能为 null、空字符串或纯空白；不会自动给业务键增加命名空间，需自行避免冲突。
-- 每次 Set/Delete 都立即 Save，不适合每帧高频写入；在业务状态确认后再保存。
+- 每次 Set/Delete 都立即提交，不适合每帧高频写入。默认实现调用 `PlayerPrefs.Save()`。微信 SDK 0.1.32 会先更新缓存，再排队写入微信本地存储，方法返回时无法确认写入是否已完成。
 - 在 Unity 主线程调用；不要存密码、服务端凭证或防作弊关键状态。
 
 源码：[本地存储](Runtime/Storage/LocalStorage.cs)。带周期有效期的整数计数见 [Record](../Record/README.md)。

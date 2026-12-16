@@ -6,7 +6,7 @@ Hysf Core 是面向 Unity／团结引擎小游戏的基础运行库，以 Unity 
 
 ## 版本与安装
 
-- 当前包版本为 **0.6.0**，版本及依赖以 [package.json](<package.json>) 为准。
+- 当前包版本为 **0.6.1**，版本及依赖以 [package.json](<package.json>) 为准。
 - 包清单声明最低 Unity 版本：**2022.3**。
 - 开发验证工程使用**团结引擎 1.10.1**（`2022.3.62t13`）。历史记录中 `v0.1.0` 已完成该编辑器下的编译和测试，此记录不代表后续版本或所有渠道均已全面验证。
 - 查阅文档时切换到项目锁定的版本标签或提交；升级时查阅目标版本，不将默认分支说明直接套用到旧版本。
@@ -14,10 +14,12 @@ Hysf Core 是面向 Unity／团结引擎小游戏的基础运行库，以 Unity 
 在编辑器中打开 **Window → Package Manager → + → Add package from git URL...**，输入固定版本地址：
 
 ```text
-https://github.com/Allenccczh/com.hysf.core.git#v0.6.0
+https://github.com/Allenccczh/com.hysf.core.git#v0.6.1
 ```
 
 安装后在 **In Project** 列表中找到 **Hysf Core**。将使用方项目的 UPM 依赖声明和锁定文件一并纳入版本控制，不直接跟随开发分支。
+
+**0.6.1 升级说明**　修复微信、抖音小游戏重启后可能读不到 Stage 和 Record 本地存档的问题。[LocalStorage](Core/Common/README.md#storage) 在场景加载前接入渠道存储，登录前即可读取。业务接口和云端合并规则不变。升级后需重新构建小游戏包。
 
 **0.6.0 升级说明**　新增[后台登录与共享登录状态](Core/Login/README.md)、[关卡进度](Core/Stage/README.md)和 [Record 云存档](Core/Record/README.md#云端合并和上传)。默认仍只保存本地数据，已有 Record 读写接口和本地键保持兼容。调用 [SaveManager.setCloudSaveEnabled(true)](Core/Save/README.md) 即可统一启用云同步。两个模块各自按顺序上传，每项传输失败后最多重试 3 次，间隔 2 秒。UPM 会引入 Newtonsoft JSON 3.2.2。
 

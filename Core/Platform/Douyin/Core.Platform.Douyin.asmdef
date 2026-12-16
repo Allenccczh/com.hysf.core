@@ -3,7 +3,8 @@
     "rootNamespace": "Core.Platform",
     "references": [
         "Core.Runtime",
-        "TTLitJson"
+        "TTLitJson",
+        "TTWebGL"
     ],
     "overrideReferences": true,
     "precompiledReferences": [

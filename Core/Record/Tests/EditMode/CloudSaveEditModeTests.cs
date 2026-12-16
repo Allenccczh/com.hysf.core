@@ -277,6 +277,48 @@ namespace Core.Records.Tests.EditMode
             Assert.AreEqual(2, m_requests.Count);
         }
 
+        private sealed class TestStorage : ILocalStorage
+        {
+            private readonly Dictionary<string, object> m_values = new Dictionary<string, object>();
+            public void setInt(string key, int value) => m_values[key] = value;
+            public int getInt(string key) => (int)m_values[key];
+            public void setFloat(string key, float value) => m_values[key] = value;
+            public float getFloat(string key) => (float)m_values[key];
+            public void setString(string key, string value) => m_values[key] = value;
+            public string getString(string key) => (string)m_values[key];
+            public bool hasKey(string key) => m_values.ContainsKey(key);
+            public void deleteKey(string key) => m_values.Remove(key);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void restoresOfflineProgressFromChannelStorageBeforeLogin(bool enableCloudSave)
+        {
+            var original = LocalStorage.storage;
+            try
+            {
+                var channel = new TestStorage();
+                LocalStorage.storage = channel;
+                SaveManager.setCloudSaveEnabled(enableCloudSave);
+                Assert.AreEqual(1, StageControl.Instance.getProgress());
+                StageControl.Instance.setProgress(10);
+                getRecord().Reset(0, -7);
+                Assert.AreEqual(10, channel.getInt(StageControl.STORAGE_KEY));
+                Assert.IsFalse(original.hasKey(StageControl.STORAGE_KEY));
+
+                LoginService.resetBackground();
+                StageControl.reset();
+                RecordControl.ResetForTesting();
+                Assert.AreEqual(10, StageControl.Instance.getProgress());
+                Assert.AreEqual(-7, getRecord().GetValue());
+                Assert.IsEmpty(m_requests);
+            }
+            finally
+            {
+                LocalStorage.storage = original;
+            }
+        }
+
         [TestCase(20, 0)]
         [TestCase(21, 1)]
         [TestCase(70, 1)]
