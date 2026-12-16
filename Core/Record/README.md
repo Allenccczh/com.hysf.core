@@ -124,7 +124,7 @@ public static class TemporaryRecordExample
 4. GetValue 到期返回 0，**不删除存储、不写回零、不触发回调**。下一次 Increment 才从零开始新的累加，UI 需要自行重新读取。
 5. Increment/Reset 经 [LocalStorage](../Common/README.md#storage) 立即保存，业务不必额外调用 PlayerPrefs.Save，也不应每帧重复写入。
 6. Unity 子系统初始化时自动清理控制器会话缓存和单例槽，但保留本地记录。不要跨 Play Session 复用旧 Record 引用；不存在公开的缓存重置或记录删除 API。
-7. 不要直接修改 Record 内部使用的 PlayerPrefs 键；这既可能与已缓存对象不一致，也把业务绑定到非公开存储格式。业务“清零”应通过 Reset/Increment 定义清楚是否保留周期。
+7. 不要直接修改 Record 内部使用的本地存储键。直接修改可能与已缓存对象不一致，也把业务绑定到非公开存储格式。业务“清零”应通过 Reset/Increment 定义清楚是否保留周期。
 
 ## 云端合并和上传
 
@@ -139,7 +139,7 @@ public static class TemporaryRecordExample
 
 合并后触发 `RecordControl.Instance.onCloudRecordsApplied`，界面可重新取值。所有记录按保存顺序串行提交到 `/sc_record/updateRecord`，请求中的 `custom` 对应 `CustomKey`。同一记录连续写入 100、150、180 会依次提交三次。每次重试使用原任务的值和截止时间，出队时已过期的任务会跳过。只有成功回包才保存对应快照。详见[上传队列和重试](../Save/README.md#上传队列和重试)。
 
-旧档保持原键和 `value|deadline` 格式。首次访问有效旧档或写入记录时建立索引，已索引记录在重启时可自动补传。旧版本从未登记且本次未访问的记录无法通过 PlayerPrefs 枚举。
+旧档保持原键和 `value|deadline` 格式。首次访问有效旧档或写入记录时建立索引，已索引记录在重启时可自动补传。旧版本从未登记且本次未访问的记录无法通过 LocalStorage 枚举。
 
 云端沿用原键名。key 和 customKey 不能包含点号、空字符或以美元符号开头，customKey 不能为 `value` 或 `deadline`。服务端整数范围之外的截止时间只保存在本地。
 
@@ -160,12 +160,12 @@ public static class TemporaryRecordExample
 | 周期截止与服务器不一致 | 本模块使用设备本地时区和系统时钟，改时间/时区会影响结果。 |
 | 需要删除、迁移或批量导出记录 | 当前没有对应公共能力，不应把内部辅助方法当业务 API。 |
 
-底层是 PlayerPrefs：仅用于非敏感、无需防篡改的本地数据。不要依靠它保存密码/凭证，也不要将本地限次作为支付、发奖或服务器风控的唯一依据。
+本地存储仅用于非敏感、无需防篡改的数据。不要依靠它保存密码/凭证，也不要将本地限次作为支付、发奖或服务器风控的唯一依据。
 
 ## 依赖与关联模块
 
 - [Common / Singletons](../Common/README.md#singletons)：控制器实例存储。
-- [Common / Storage](../Common/README.md#storage)：PlayerPrefs 读写及立即保存。
+- [Common / Storage](../Common/README.md#storage)：微信、抖音小游戏与其他平台的本地读写方式。
 - [Common / TimeAssit](../Common/README.md#time-assit)：Unix 秒及本地日/周/月截止边界。
 - [包首页](../../README.md)：安装和统一的 Core.Runtime 引用方式。
 

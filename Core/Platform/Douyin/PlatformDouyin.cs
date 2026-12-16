@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using Core.Common.Storage;
 using Core.Logging;
 using TTSDK;
 using TTSDK.UNBridgeLib.LitJson;
@@ -32,9 +33,28 @@ namespace Core.Platform
             m_interstitialId = config.douyinInterstitialAdUnitId;
         }
 
-        /// <summary>在场景启动前注册抖音平台工厂。</summary>
+        /// <summary>在场景首次读取存档前注册抖音平台和本地存储。</summary>
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterAssembliesLoaded)]
-        private static void register() => PlatformManager.register(PlatformType.Douyin, config => new PlatformDouyin(config));
+        private static void register()
+        {
+            PlatformManager.register(PlatformType.Douyin, config => new PlatformDouyin(config));
+            // TT.PlayerPrefs 依赖 TT.InitSDK 回调。启动阶段直接使用同步存储，不支持的宿主保留默认实现。
+            if (!TTFileSystemManager.CanUseLocalStorage()) return;
+            TTFileSystemManager.MigratingData();
+            LocalStorage.storage = new DouyinStorage();
+        }
+
+        private sealed class DouyinStorage : ILocalStorage
+        {
+            public void setInt(string key, int value) => TTStorage.SetIntSync(key, value);
+            public int getInt(string key) => TTStorage.GetIntSync(key, 0);
+            public void setFloat(string key, float value) => TTStorage.SetFloatSync(key, value);
+            public float getFloat(string key) => TTStorage.GetFloatSync(key, 0);
+            public void setString(string key, string value) => TTStorage.SetStringSync(key, value);
+            public string getString(string key) => TTStorage.GetStringSync(key, "");
+            public bool hasKey(string key) => TTStorage.HasKeySync(key);
+            public void deleteKey(string key) => TTStorage.DeleteKeySync(key);
+        }
 
         /// <summary>等待抖音 SDK 初始化后采集启动场景、监听切回前台并准备激励和插屏广告。</summary>
         protected override async Task initializeSdkAsync()
