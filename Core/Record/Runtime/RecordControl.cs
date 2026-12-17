@@ -4,6 +4,10 @@ using System.Text;
 using Core.Common;
 using Core.Common.Singletons;
 using Core.Common.Storage;
+using Core.Logging;
+using Core.Login;
+using Core.Net;
+using Newtonsoft.Json;
 using UnityEngine;
 
 namespace Core.Records
@@ -30,6 +34,57 @@ namespace Core.Records
         /// <summary>取得当前 Unity 会话惰性创建的唯一 RecordControl。</summary>
         public static RecordControl Instance =>
             GetOrCreate(() => new RecordControl());
+
+        [Serializable]
+        private sealed class DoRecordRequest
+        {
+            public int playerID;
+            public string reason;
+            public string customReason;
+            public string customData;
+        }
+
+        /// <summary>为当前登录玩家上报一条业务日志，独立于云存档，不等待回包或重试。</summary>
+        public static void doRecord(string reason, string customReason = "", object customData = null)
+        {
+            if (string.IsNullOrWhiteSpace(reason))
+            {
+                CoreLog.Warning(LogCategory.Record, "[doRecord] reason 不能为空，跳过上报。");
+                return;
+            }
+
+            var login = LoginService.currentLogin;
+            if (login == null)
+            {
+                CoreLog.Warning(LogCategory.Record, "[doRecord] 尚未登录游戏服，跳过上报。");
+                return;
+            }
+
+            string json;
+            try
+            {
+                json = customData == null ? "{}" : JsonConvert.SerializeObject(customData);
+            }
+            catch (Exception error)
+            {
+                CoreLog.Error(LogCategory.Record, error);
+                return;
+            }
+
+            string details = $"playerID={login.playerID}, reason={reason}, customReason={customReason}";
+            CoreLog.Log(LogCategory.Record, $"[doRecord] 开始上报，{details}");
+            ShortConnect.sendRequest<BaseAck>(new DoRecordRequest
+            {
+                playerID = login.playerID,
+                reason = reason,
+                customReason = customReason ?? "",
+                customData = json
+            }, ack =>
+            {
+                if (ack.code == 0) CoreLog.Log(LogCategory.Record, $"[doRecord] 上报成功，{details}");
+                else CoreLog.Warning(LogCategory.Record, $"[doRecord] 上报失败，code={ack.code}, {details}");
+            }, "/sc_doRecord", false);
+        }
 
         /// <summary>只读查询本地记录。未保存或损坏时返回 null，不创建实例、登记索引或触发上传。</summary>
         public int? getLocalValue(string key, string customKey = "")

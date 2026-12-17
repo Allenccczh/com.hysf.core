@@ -57,6 +57,14 @@ namespace Core.Logging
         [Tooltip("是否允许远程配置下载与解析输出日志。")]
         [SerializeField] private bool configEnabled = true;
 
+        /// <summary>控制本地记录和业务日志上报的诊断输出。</summary>
+        [Tooltip("是否允许本地记录和业务日志上报输出日志。")]
+        [SerializeField] private bool recordEnabled = true;
+
+        /// <summary>控制云存档解析、合并与同步日志。</summary>
+        [Tooltip("是否允许云存档解析、合并与同步输出日志。")]
+        [SerializeField] private bool saveEnabled = true;
+
         /// <summary>控制自定义标签日志是否允许输出。</summary>
         [Tooltip("是否允许使用自定义标签输出日志。")]
         [SerializeField] private bool customTagEnabled = true;
@@ -105,6 +113,10 @@ namespace Core.Logging
                     return netEnabled;
                 case LogCategory.Config:
                     return configEnabled;
+                case LogCategory.Record:
+                    return recordEnabled;
+                case LogCategory.Save:
+                    return saveEnabled;
                 default:
                     return false;
             }
@@ -151,6 +163,12 @@ namespace Core.Logging
                     break;
                 case LogCategory.Config:
                     configEnabled = enabled;
+                    break;
+                case LogCategory.Record:
+                    recordEnabled = enabled;
+                    break;
+                case LogCategory.Save:
+                    saveEnabled = enabled;
                     break;
                 default:
                     throw new ArgumentOutOfRangeException(nameof(category), category, null);

@@ -90,7 +90,7 @@ namespace Core.Stage
         private void confirm(StageRequest request)
         {
             m_cloudProgress = request.stage;
-            CoreLog.Log(LogCategory.Stage, $"[StageControl] 关卡进度上传成功，stage={request.stage}。");
+            CoreLog.Log(LogCategory.Save, $"[StageControl] 关卡进度上传成功，stage={request.stage}。");
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]

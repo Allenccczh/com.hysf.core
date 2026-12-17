@@ -6,7 +6,7 @@ Hysf Core 是面向 Unity／团结引擎小游戏的基础运行库，以 Unity 
 
 ## 版本与安装
 
-- 当前包版本为 **0.6.1**，版本及依赖以 [package.json](<package.json>) 为准。
+- 当前包版本为 **0.7.0**，版本及依赖以 [package.json](<package.json>) 为准。
 - 包清单声明最低 Unity 版本：**2022.3**。
 - 开发验证工程使用**团结引擎 1.10.1**（`2022.3.62t13`）。历史记录中 `v0.1.0` 已完成该编辑器下的编译和测试，此记录不代表后续版本或所有渠道均已全面验证。
 - 查阅文档时切换到项目锁定的版本标签或提交；升级时查阅目标版本，不将默认分支说明直接套用到旧版本。
@@ -14,10 +14,12 @@ Hysf Core 是面向 Unity／团结引擎小游戏的基础运行库，以 Unity 
 在编辑器中打开 **Window → Package Manager → + → Add package from git URL...**，输入固定版本地址：
 
 ```text
-https://github.com/Allenccczh/com.hysf.core.git#v0.6.1
+https://github.com/Allenccczh/com.hysf.core.git#v0.7.0
 ```
 
 安装后在 **In Project** 列表中找到 **Hysf Core**。将使用方项目的 UPM 依赖声明和锁定文件一并纳入版本控制，不直接跟随开发分支。
+
+**0.7.0 升级说明**　新增 [RecordControl.doRecord](Core/Record/README.md#业务日志上报)，登录后可独立上报业务事件，无需开启云存档。[日志配置](Core/Log/README.md#默认开关)新增默认开启的 `Record` 和 `Save` 分类，分别控制记录与业务上报、云存档诊断。升级后如需关闭这些日志，请单独调整对应开关。
 
 **0.6.1 升级说明**　修复微信、抖音小游戏重启后可能读不到 Stage 和 Record 本地存档的问题。[LocalStorage](Core/Common/README.md#storage) 在场景加载前接入渠道存储，登录前即可读取。业务接口和云端合并规则不变。升级后需重新构建小游戏包。
 
@@ -49,7 +51,7 @@ https://github.com/Allenccczh/com.hysf.core.git#v0.6.1
 | 登录前后开启或关闭云存档 | Save | [SaveManager](Core/Save/README.md) |
 | Unix 时间、日／周／月边界 | Common / TimeAssit | [时间工具](<Core/Common/README.md#time-assit>) |
 | 主线进度、云端进度保护与主动恢复 | Stage | [关卡进度](<Core/Stage/README.md>) |
-| 整数记录、周期计数、离线修改与云同步 | Record | [记录与周期计数](<Core/Record/README.md>) |
+| 整数记录、周期计数、离线修改、云同步与业务日志上报 | Record | [记录与周期计数](<Core/Record/README.md>) · [doRecord](Core/Record/README.md#业务日志上报) |
 | Addressables 资源、Prefab 实例、场景和资源托管池 | Resource | [资源与场景管理](<Core/Resource/README.md>) |
 | 已持有 Prefab 的独立实例复用 | Pool | [对象池](<Core/Pool/README.md>) |
 | 加载步骤加权统计、加载进度 | Load | [加载进度](<Core/Load/README.md>) |

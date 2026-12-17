@@ -122,7 +122,7 @@ namespace Core.Login
             try { data.readSave(text); }
             catch (JsonException error)
             {
-                CoreLog.Warning(LogCategory.Login, $"[LoginService] 登录存档解析失败，保留本地数据。{error}");
+                CoreLog.Warning(LogCategory.Save, $"[LoginService] 登录存档解析失败，保留本地数据。{error}");
             }
         }
     }

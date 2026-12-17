@@ -58,7 +58,7 @@ namespace Core.Records
             if (!string.IsNullOrEmpty(json))
             {
                 try { m_index = JsonUtility.FromJson<RecordIndex>(json); }
-                catch (ArgumentException error) { CoreLog.Warning(LogCategory.Login, $"Record 索引损坏。{error}"); }
+                catch (ArgumentException error) { CoreLog.Warning(LogCategory.Record, $"Record 索引损坏。{error}"); }
             }
             if (m_index?.items == null) m_index = new RecordIndex();
             foreach (var item in m_index.items) m_indexed.Add((item.key, item.custom));
@@ -106,7 +106,7 @@ namespace Core.Records
             string custom = record.CustomKey;
             if (!validSegment(record.Key) || !validCustom(custom))
             {
-                CoreLog.Warning(LogCategory.Login, $"Record 键与服务器结构不兼容，仅本地保存：{record.Key}/{custom}");
+                CoreLog.Warning(LogCategory.Save, $"Record 键与服务器结构不兼容，仅本地保存：{record.Key}/{custom}");
                 return false;
             }
 
@@ -116,7 +116,7 @@ namespace Core.Records
                 if (layout == expected) return true;
                 string reason = expected == KeyLayout.Plain ? "该 key 使用空 customKey" :
                     expected == KeyLayout.Custom ? "该 key 使用非空 customKey" : "该 key 混用了空和非空 customKey";
-                CoreLog.Warning(LogCategory.Login,
+                CoreLog.Warning(LogCategory.Save,
                     $"Record 仅本地保存，key={record.Key}，customKey=\"{custom}\"，{reason}。");
                 return false;
             }
@@ -126,7 +126,7 @@ namespace Core.Records
             {
                 if (layoutOf(other) == layout || !m_stored.Contains(other) || !validCustom(other.CustomKey)) continue;
                 m_cloudLayouts[record.Key] = KeyLayout.Mixed;
-                CoreLog.Warning(LogCategory.Login, $"Record 新键 {record.Key} 同时存在空和非空 customKey，仅本地保存。");
+                CoreLog.Warning(LogCategory.Save, $"Record 新键 {record.Key} 同时存在空和非空 customKey，仅本地保存。");
                 return false;
             }
             // 首个有效写入发出前锁定结构，防止同一主键的在途请求互相冲突。
@@ -196,14 +196,14 @@ namespace Core.Records
             m_session = session;
             foreach (var record in pending) startUpload(record);
             try { onCloudRecordsApplied?.Invoke(); }
-            catch (Exception error) { CoreLog.Error(LogCategory.Login, error); }
+            catch (Exception error) { CoreLog.Error(LogCategory.Save, error); }
         }
 
         private void startUpload(Record record)
         {
             if (record.Deadline < 0 || record.Deadline > int.MaxValue)
             {
-                CoreLog.Warning(LogCategory.Login, $"Record 截止时间超出服务端范围：{record.Key}");
+                CoreLog.Warning(LogCategory.Save, $"Record 截止时间超出服务端范围：{record.Key}");
                 return;
             }
             if (record.Deadline != 0 && record.Deadline <= TimeAssit.GetCurrentTime()) return;

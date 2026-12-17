@@ -66,9 +66,11 @@ HysfCoreDev_Unity/
 
 在开发验证工程中执行，而不是在包目录中执行：
 
-首页“测试登录”和云存档页“同步”共用 [LoginService](../Core/Login/README.md#background) 的登录任务和身份。编辑器使用场景调试账号直连 `http://127.0.0.1:8300`。小游戏通过当前 Game ID 的远程配置取得地址，经 SDK 取码、Portal 兑换后登录游戏服。首次点击允许交互登录，自动重试使用静默取码。
+首页“测试登录”和云存档页“同步存档”共用 [LoginService](../Core/Login/README.md#background) 的登录任务和身份。编辑器使用场景调试账号直连 `http://127.0.0.1:8300`。小游戏通过当前 Game ID 的远程配置取得地址，经 SDK 取码、Portal 兑换后登录游戏服。首次点击允许交互登录，自动重试使用静默取码。
 
-云存档开关立即生效。开启后不点“同步”，返回首页点“测试登录”，应在 Console 看到 `[SaveManager] 云存档加载完成`。测试场景自动恢复领先的云端关卡。先登录再开启也应应用快照，两个页面的 playerID 一致。关闭开关或返回首页不会登出。再次开启同步时不应重新请求登录或用旧快照覆盖新进度。
+云存档开关立即生效。开启后不点“同步存档”，返回首页点“测试登录”，应在 Console 看到 `[SaveManager] 云存档加载完成`。测试场景自动恢复领先的云端关卡。先登录再开启也应应用快照，两个页面的 playerID 一致。关闭开关或返回首页不会登出。再次开启同步时不应重新请求登录或用旧快照覆盖新进度。
+
+测试[业务日志](../Core/Record/README.md#业务日志上报)时，先在首页登录，再进入“云存档测试”。依次填写 Reason、CustomReason 和 CustomData，例如 `STAGE`、`startStage`、`{"stageID":1001}`。后两项可留空。点击“提交日志”只发起一次 `/sc_doRecord` 请求，云存档关闭时也可用。开启 **Record Enabled** 后在 Console 搜索 `[doRecord]` 查看结果，云存档诊断由 **Save Enabled** 控制。
 
 在 Console 中检查 **Config Enabled**、**Login Enabled** 和 **Net Enabled** 对应的步骤日志。按失败阶段查阅[配置字段](../Core/Config/README.md)、[登录流程](../Core/Login/README.md#background)或[网络与业务错误](../Core/Net/README.md)。
 

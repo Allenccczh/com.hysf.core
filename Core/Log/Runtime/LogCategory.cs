@@ -37,6 +37,12 @@ namespace Core.Logging
         Net = 11,
 
         /// <summary>远程配置下载与解析。</summary>
-        Config = 12
+        Config = 12,
+
+        /// <summary>本地记录和业务日志上报。</summary>
+        Record = 13,
+
+        /// <summary>云存档解析、合并与同步。</summary>
+        Save = 14
     }
 }
