@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Core.Common;
@@ -83,6 +84,90 @@ namespace Core.Records.Tests.EditMode
         {
             m_keys.Add(RecordControl.BuildStorageKey(m_key + suffix, custom));
             return RecordControl.Instance.GetRecord(m_key + suffix, custom);
+        }
+
+        private void loginForRecordLog()
+        {
+            var transport = HttpTextRequester.transportForTests;
+            HttpTextRequester.transportForTests = (_, _) =>
+                Task.FromResult("{\"code\":0,\"data\":{\"id\":12}}");
+            LoginService.debugLoginAsync("tester").GetAwaiter().GetResult();
+            HttpTextRequester.transportForTests = transport;
+        }
+
+        [Serializable]
+        private sealed class RecordLogData
+        {
+            public string customData = "";
+        }
+
+        [Test]
+        public void doRecordSendsJsonStringWithoutCloudSave()
+        {
+            m_config.SetEnabled(LogCategory.Net, false);
+            m_config.SetEnabled(LogCategory.Save, false);
+            loginForRecordLog();
+            Assert.IsFalse(SaveManager.isCloudSaveEnabled);
+            var requests = new List<HttpRequestOptions>();
+            HttpTextRequester.transportForTests = (url, request) =>
+            {
+                m_requests.Add(url);
+                requests.Add(request);
+                return Task.FromResult("{\"code\":0}");
+            };
+
+            RecordControl.doRecord("LOGIN");
+            const string DETAILS = "playerID=12, reason=STAGE, customReason=startStage";
+            LogAssert.Expect(UnityEngine.LogType.Log, "[doRecord] 开始上报，" + DETAILS);
+            LogAssert.Expect(UnityEngine.LogType.Log, "[doRecord] 上报成功，" + DETAILS);
+            RecordControl.doRecord("STAGE", "startStage", new
+            {
+                stageID = 1001,
+                extra = new Dictionary<string, string> { ["name"] = "第\"一\"关\n" }
+            });
+
+            CollectionAssert.AreEqual(new[] { SERVER + "/sc_doRecord", SERVER + "/sc_doRecord" }, m_requests);
+            Assert.AreEqual("POST", requests[0].method);
+            Assert.AreEqual("application/json", requests[0].headers["Content-Type"]);
+            Assert.AreEqual("{\"playerID\":12,\"reason\":\"LOGIN\",\"customReason\":\"\",\"customData\":\"{}\"}",
+                requests[0].body);
+            StringAssert.Contains("\"reason\":\"STAGE\",\"customReason\":\"startStage\"", requests[1].body);
+            var log = UnityEngine.JsonUtility.FromJson<RecordLogData>(requests[1].body);
+            Assert.AreEqual("{\"stageID\":1001,\"extra\":{\"name\":\"第\\\"一\\\"关\\n\"}}", log.customData);
+        }
+
+        [Test]
+        public void doRecordSkipsInvalidEventsWithoutThrowing()
+        {
+            m_config.SetEnabled(LogCategory.Login, false);
+            m_config.SetEnabled(LogCategory.Net, false);
+            LogAssert.Expect(UnityEngine.LogType.Warning, new Regex("尚未登录游戏服"));
+            RecordControl.doRecord("LOGIN");
+            loginForRecordLog();
+            LogAssert.Expect(UnityEngine.LogType.Warning, new Regex("reason 不能为空"));
+            RecordControl.doRecord("  ");
+            var cycle = new List<object>();
+            cycle.Add(cycle);
+            LogAssert.Expect(UnityEngine.LogType.Exception, new Regex("JsonSerializationException"));
+            RecordControl.doRecord("STAGE", "", cycle);
+            Assert.IsEmpty(m_requests);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void doRecordDoesNotRetryFailures(bool timeout)
+        {
+            loginForRecordLog();
+            HttpTextRequester.transportForTests = (url, request) =>
+            {
+                m_requests.Add(url);
+                if (timeout) throw new TimeoutException("record timeout");
+                return Task.FromResult("{\"code\":1}");
+            };
+            if (timeout) LogAssert.Expect(UnityEngine.LogType.Exception, new Regex("TimeoutException: record timeout"));
+            else LogAssert.Expect(UnityEngine.LogType.Warning, "[doRecord] 上报失败，code=1, playerID=12, reason=LOGIN, customReason=");
+            RecordControl.doRecord("LOGIN");
+            CollectionAssert.AreEqual(new[] { SERVER + "/sc_doRecord" }, m_requests);
         }
 
         [TestCase("", null, -1)]
@@ -623,6 +708,9 @@ namespace Core.Records.Tests.EditMode
         [Test]
         public void singleLoginActivatesPendingSaveWithoutBackgroundOptions()
         {
+            m_config.SetEnabled(LogCategory.Login, false);
+            m_config.SetEnabled(LogCategory.Record, false);
+            m_config.SetEnabled(LogCategory.Net, false);
             var record = getRecord();
             LogAssert.Expect(UnityEngine.LogType.Log, "[SaveManager] 云存档已开启，等待游戏服登录。");
             SaveManager.setCloudSaveEnabled(true);

@@ -4,6 +4,8 @@
 
 正式项目和 PlatformSdkTest 都通过 `Core.Save.SaveManager` 统一控制 [Stage](../Stage/README.md) 和 [Record](../Record/README.md)。
 
+[日志配置](../Log/README.md)中的 `Save` 控制云存档解析、合并与上传结果，`Net` 控制 HTTP 请求和重试明细。关闭日志不改变云存档开关。
+
 ```csharp
 using Core.Save;
 

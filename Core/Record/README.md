@@ -11,6 +11,24 @@ Record 为整数计数提供本地持久化、日/周/月截止时间和可选�
 - 唯一取得入口为 `RecordControl.Instance.GetRecord(key, customKey = "")`。控制器和 Record 均不能由业务直接 new。
 - 周期时间来自 [Common / TimeAssit](../Common/README.md#time-assit) 的设备系统时间与本地时区；不适用于服务器权威限次或安全校验。
 
+## 业务日志上报
+
+[游戏服登录](../Login/README.md)成功后，在 Unity 主线程调用静态方法 `RecordControl.doRecord(string reason, string customReason = "", object customData = null)`。业务自行决定上报时机和事件名称。
+
+```csharp
+using Core.Records;
+
+// 在业务方法中调用
+RecordControl.doRecord("LOGIN");
+RecordControl.doRecord("STAGE", "startStage", new { stageID = 1001, difficulty = 2 });
+```
+
+每次调用通过 [ShortConnect](../Net/README.md) 向 `/sc_doRecord` 发送一次 JSON POST。请求包含当前登录的 `playerID`、事件名 `reason`、子类型 `customReason` 和 JSON 字符串 `customData`。直接传入匿名对象、字典或嵌套数据即可，库使用 Newtonsoft.Json 序列化。省略数据或传入 null 时发送 `"{}"`。
+
+上报不读写计数，也不依赖云存档开关。未登录或事件名为空白时会记录警告并跳过。调用不等待回包，失败由 CoreLog 记录，不弹窗、不重试、不补发。
+
+开启 `Record` 分类后，在 Console 搜索 `[doRecord]` 可查看上报开始和业务结果。仅当服务端返回 `code=0` 时输出“上报成功”。关闭 `Net` 不影响这些日志。排查传输失败或超时时，开启 `Net` 并查看 `[Core.Net]`。日志不打印 `customData`。
+
 ## 最小示例：每日次数与永久计数
 
 将以下类型放入业务脚本，在主线程业务方法中调用。示例自定义类不属于包内 API。

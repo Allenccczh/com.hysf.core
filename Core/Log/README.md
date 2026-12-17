@@ -49,6 +49,8 @@ public sealed class CoreLoggingBootstrap : MonoBehaviour
 | `Audio`（`10`） | 是 | 音频组件、音乐与音效 |
 | `Net`（`11`） | 是 | HTTP 传输、重试与游戏服短连接 |
 | `Config`（`12`） | 是 | 远程配置加载与解析 |
+| `Record`（`13`） | 是 | 本地记录、变更通知与 `doRecord` 业务上报 |
+| `Save`（`14`） | 是 | 云存档开关、解析、合并、上传结果与队列失败 |
 | `Resource` | 否 | 资源加载与所有权 |
 | `Pool` | 否 | 对象池 |
 | `Load` | 否 | 加载流程 |

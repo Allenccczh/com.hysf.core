@@ -32,7 +32,7 @@ namespace Core.Save
             if (!enabled) stopSync();
             else if (LoginService.isLoggedIn && !m_loginLifetime.IsCancellationRequested)
                 startSync(LoginService.currentLogin, m_loginLifetime);
-            else if (changed) CoreLog.Log(LogCategory.Login, "[SaveManager] 云存档已开启，等待游戏服登录。");
+            else if (changed) CoreLog.Log(LogCategory.Save, "[SaveManager] 云存档已开启，等待游戏服登录。");
         }
 
         // 仅兼容旧项目的启动参数，显式设置始终优先。
@@ -47,7 +47,7 @@ namespace Core.Save
             m_appliedLogin = null;
             m_loginLifetime = lifetime;
             if (isCloudSaveEnabled) startSync(login, lifetime);
-            else CoreLog.Log(LogCategory.Login, "[SaveManager] 云存档已关闭，跳过本次登录的存档合并。");
+            else CoreLog.Log(LogCategory.Save, "[SaveManager] 云存档已关闭，跳过本次登录的存档合并。");
         }
 
         internal static void reset()
@@ -86,17 +86,17 @@ namespace Core.Save
             var stage = StageControl.Instance;
             int previous = stage.getProgress();
             if (login.stage.HasValue) stage.applyLogin(login.stage.Value, session, resume);
-            else CoreLog.Warning(LogCategory.Stage, "缺少有效的 stage，本次保留本地关卡进度。");
+            else CoreLog.Warning(LogCategory.Save, "缺少有效的 stage，本次保留本地关卡进度。");
             // 业务可以在进度通知中关闭同步，不能因此取消已成功的登录。
             if (session.lifetime.IsCancellationRequested) return;
             if (login.recordList != null) RecordControl.Instance.applyLogin(login.recordList, session, resume);
-            else CoreLog.Warning(LogCategory.Login, "缺少有效的 recordList，本次保留本地记录。");
+            else CoreLog.Warning(LogCategory.Save, "缺少有效的 recordList，本次保留本地记录。");
             m_appliedLogin = login;
             if (!login.stage.HasValue || login.recordList == null || session.lifetime.IsCancellationRequested) return;
             if (resume)
-                CoreLog.Log(LogCategory.Login, $"[SaveManager] 云存档同步已恢复，playerID={login.playerID}。");
+                CoreLog.Log(LogCategory.Save, $"[SaveManager] 云存档同步已恢复，playerID={login.playerID}。");
             else
-                CoreLog.Log(LogCategory.Login, $"[SaveManager] 云存档加载完成，playerID={login.playerID}，" +
+                CoreLog.Log(LogCategory.Save, $"[SaveManager] 云存档加载完成，playerID={login.playerID}，" +
                     $"云端关卡={login.stage.Value}，本地关卡={previous} -> {stage.getProgress()}，云端 Record={login.recordList.Count} 条。");
         }
     }
@@ -161,7 +161,7 @@ namespace Core.Save
                 catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
                 catch (Exception error)
                 {
-                    CoreLog.Warning(LogCategory.Net, $"[CloudSave] {m_path} 当前任务失败，保留本地数据。{error}");
+                    CoreLog.Warning(LogCategory.Save, $"[CloudSave] {m_path} 当前任务失败，保留本地数据。{error}");
                 }
                 if (token.IsCancellationRequested) return;
                 m_pending.Dequeue();
